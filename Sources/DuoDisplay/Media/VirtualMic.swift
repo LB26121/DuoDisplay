@@ -1,5 +1,6 @@
 import Foundation
 import CoreAudio
+import Security
 
 /// The "iMac Microphone (DuoDisplay)" audio device (Plugins/DuoDisplayMic, a loopback HAL driver).
 /// The app plays the iMac microphone into its output side; apps record it from its input side.
@@ -38,20 +39,37 @@ enum VirtualMic {
 
     /// Copies the driver to /Library/Audio/Plug-Ins/HAL and restarts Core Audio.
     /// macOS shows its own administrator password prompt.
+    ///
+    /// The driver runs inside coreaudiod, so only the driver this very app was built with may be
+    /// installed. As root, the whole app is first copied into a folder only root can write to and
+    /// checked there against the running app's code signature (which seals the driver); the driver
+    /// is then taken from that checked copy. A driver swapped inside the app bundle (before or while
+    /// the password prompt is open) fails the check instead of being installed.
     static func install(completion: @escaping (String?) -> Void) {
-        guard let bundled = bundledDriver else {
+        guard bundledDriver != nil else {
             completion("The driver is missing from the app. Rebuild with build.sh.")
             return
         }
+        guard let requirement = runningAppRequirement() else {
+            completion("DuoDisplay can’t verify its own code signature, so it won’t install the driver. Reinstall or rebuild the app.")
+            return
+        }
         func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let copy = "\"$T\"/DuoDisplay.app"
+        let checkFailed = "The microphone driver in DuoDisplay failed the signature check and was not installed. Reinstall DuoDisplay."
         let shell = [
-            "mkdir -p /Library/Audio/Plug-Ins/HAL",
-            "rm -rf \(quoted(installPath))",
-            "cp -R \(quoted(bundled.path)) \(quoted(installPath))",
-            "chown -R root:wheel \(quoted(installPath))",
-            "xattr -dr com.apple.quarantine \(quoted(installPath)) 2>/dev/null || true",
+            "T=$(/usr/bin/mktemp -d /private/tmp/duodisplay-mic.XXXXXX) || exit 1",
+            "if /usr/bin/ditto \(quoted(Bundle.main.bundlePath)) \(copy)"
+                + " && /usr/bin/codesign --verify --deep --strict -R \(quoted("=" + requirement)) \(copy) >/dev/null 2>&1; then"
+                + " mkdir -p /Library/Audio/Plug-Ins/HAL && rm -rf \(quoted(installPath))"
+                + " && cp -R \(copy)/Contents/Resources/\(driverName) \(quoted(installPath))"
+                + " && chown -R root:wheel \(quoted(installPath)) && rc=0 || rc=1;"
+                + " else echo \(quoted(checkFailed)) >&2; rc=2; fi",
+            "rm -rf \"$T\"",
+            "[ $rc = 0 ] || exit $rc",
+            "xattr -dr com.apple.quarantine \(quoted(installPath)) 2>/dev/null",
             "killall coreaudiod",
-        ].joined(separator: " && ")
+        ].joined(separator: "; ")
         let script = "do shell script \"\(shell.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges with prompt \"DuoDisplay wants to install the virtual iMac Microphone.\""
         DispatchQueue.global(qos: .userInitiated).async {
             var error: NSDictionary?
@@ -59,5 +77,20 @@ enum VirtualMic {
             let message = error.map { ($0[NSAppleScript.errorMessage] as? String) ?? "Installation failed" }
             DispatchQueue.main.async { completion(message) }
         }
+    }
+
+    /// Designated requirement of the running app, once the copy on disk was found to be exactly the
+    /// code that is running (the kernel's view); nil if the app is unsigned or was modified.
+    static func runningAppRequirement() -> String? {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess, let requirement,
+              SecCodeCheckValidity(code, [], requirement) == errSecSuccess else { return nil }
+        var text: CFString?
+        guard SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text else { return nil }
+        return text as String
     }
 }

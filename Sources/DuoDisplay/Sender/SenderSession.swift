@@ -31,6 +31,10 @@ struct StreamSettings {
     var autoReduce: Bool = true    // lower the stream scale when the encoder cannot keep up
     var autoRestore: Bool = true   // …and raise it again once there is enough headroom
     var edgeSwitch: Bool = true    // "Normal Use": iMac pointer crosses over the edge to this Mac
+    /// The iMac may take control of this Mac on its own: switch it to Second Display mode (⌃⌥⌘D
+    /// there), cross the screen edge, control it through the picture-in-picture window. Off: only
+    /// this Mac starts the Second Display mode, and the iMac's input is used only there.
+    var remoteControl: Bool = true
 
     /// Edge of the receiver's screen that faces this Mac.
     var receiverEdge: ScreenEdge { receiverOnRight ? .left : .right }
@@ -205,14 +209,24 @@ final class SenderSession: ObservableObject {
         let granted = Permissions.accessibilityGranted
         if granted != accessibilityGranted {
             accessibilityGranted = granted
-            sendEdgeConfig()
-            if pipStreaming, var state = pipState {
-                state.pipControl = granted
-                pipState = state
-                control?.send(state)
-            }
+            controlSettingsChanged()
         }
         autoConnectIfPossible()
+    }
+
+    /// The iMac can inject input through the picture-in-picture window (permission and setting).
+    private var pipControlAllowed: Bool { accessibilityGranted && settingsProvider().remoteControl }
+
+    /// Main thread: the Accessibility permission or "Allow the iMac to take control" changed. Tells
+    /// the iMac (edge, picture-in-picture) and ends a session it may no longer have.
+    func controlSettingsChanged() {
+        sendEdgeConfig()
+        if pipStreaming, var state = pipState {
+            state.pipControl = pipControlAllowed
+            state.remoteControl = settingsProvider().remoteControl
+            pipState = state
+            control?.send(state)
+        }
     }
 
     // MARK: Discovery
@@ -320,6 +334,10 @@ final class SenderSession: ObservableObject {
                         // Stop injecting right away (we are on controlQueue).
                         self.modeBox.withLock { $0 = .local }
                         self.injector.releaseAll()
+                    } else if !self.settingsProvider().remoteControl {
+                        // The iMac may not take over this Mac: Second Display only from here.
+                        ddLog.notice("The iMac asked for Second Display mode: refused, control from the iMac is off")
+                        return
                     }
                     DispatchQueue.main.async { self.setMode(requested) }
                 }
@@ -335,7 +353,7 @@ final class SenderSession: ObservableObject {
                 // The iMac pointer moved into the picture-in-picture window.
                 guard let channel, self.control === channel else { return }
                 guard self.modeBox.withLock({ $0 }) == .local, self.pipBox.withLock({ $0 }),
-                      Permissions.accessibilityGranted else {
+                      Permissions.accessibilityGranted, self.settingsProvider().remoteControl else {
                     channel.send(ControlMessage(.edgeLeave))
                     return
                 }
@@ -352,7 +370,7 @@ final class SenderSession: ObservableObject {
                 // still wants it (settings may just have changed).
                 guard let channel, self.control === channel else { return }
                 let settings = self.settingsProvider()
-                guard self.modeBox.withLock({ $0 }) == .local, settings.edgeSwitch else {
+                guard self.modeBox.withLock({ $0 }) == .local, settings.edgeSwitch, settings.remoteControl else {
                     channel.send(ControlMessage(.edgeLeave))
                     return
                 }
@@ -522,9 +540,11 @@ final class SenderSession: ObservableObject {
         guard let control, isConnected else { return }
         let fresh = settingsProvider()
         var message = ControlMessage(.edgeConfig)
-        message.edge = fresh.edgeSwitch && accessibilityGranted ? fresh.receiverEdge : nil
-        // A session through the picture-in-picture window does not need the edge switch, only the permission.
-        if message.edge == nil, !accessibilityGranted || !pipSessionBox.withLock({ $0 }) {
+        message.edge = fresh.edgeSwitch && fresh.remoteControl && accessibilityGranted ? fresh.receiverEdge : nil
+        message.remoteControl = fresh.remoteControl
+        // A session through the picture-in-picture window does not need the edge switch, only the
+        // permission and the iMac being allowed to take control.
+        if message.edge == nil, !accessibilityGranted || !fresh.remoteControl || !pipSessionBox.withLock({ $0 }) {
             endEdgeSession(notifyReceiver: true)
         }
         control.send(message)
@@ -888,7 +908,8 @@ final class SenderSession: ObservableObject {
                     state.pointWidth = pointW
                     state.pointHeight = pointH
                     state.localCursor = localCursor
-                    state.pipControl = self.accessibilityGranted
+                    state.pipControl = self.pipControlAllowed
+                    state.remoteControl = self.settingsProvider().remoteControl
                     state.pipExtended = extended
                     self.pipState = state
                     self.control?.send(state)

@@ -1,6 +1,8 @@
 import Foundation
 import Network
 import CryptoKit
+import CoreGraphics
+import ImageIO
 import os
 
 /// `DuoDisplay --pairtest`: pairing, authentication and encryption of the control channel.
@@ -143,6 +145,20 @@ enum PairingSelfTest {
         check("paired and authenticated", o.clientCode != nil && o.clientCode == o.serverCode && o.clientAuthenticated && o.serverAuthenticated)
         check("iMac knows only the new MacBook", imac.peer?.id == "new-macbook" && imac.key(for: "macbook-test") == nil)
 
+        print("▶︎ Pointer image from the MacBook (only PNG reaches an image decoder)")
+        let png = testImage(width: 64, height: 64, type: "public.png")
+        check("PNG of pointer size decoded", png.flatMap(CursorImageDecoder.decode)?.width == 64)
+        check("TIFF rejected", testImage(width: 64, height: 64, type: "public.tiff").flatMap(CursorImageDecoder.decode) == nil)
+        check("JPEG rejected", testImage(width: 64, height: 64, type: "public.jpeg").flatMap(CursorImageDecoder.decode) == nil)
+        check("oversized PNG rejected", testImage(width: 2048, height: 16, type: "public.png").flatMap(CursorImageDecoder.decode) == nil)
+        check("PNG signature with other data rejected",
+              CursorImageDecoder.decode(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + Array(repeating: 0, count: 64))) == nil)
+        check("pointer size and hotspot checked",
+              CursorImageDecoder.isValid(size: CGSize(width: 32, height: 32), hotspot: CGPoint(x: 4, y: 4))
+              && !CursorImageDecoder.isValid(size: CGSize(width: 32, height: 32), hotspot: CGPoint(x: 40, y: 4))
+              && !CursorImageDecoder.isValid(size: CGSize(width: .infinity, height: 32), hotspot: .zero)
+              && !CursorImageDecoder.isValid(size: CGSize(width: 5000, height: 32), hotspot: .zero))
+
         if CommandLine.arguments.contains("--keychain") {
             print("▶︎ Keychain (separate test entry, deleted afterwards)")
             let service = "local.duodisplay.pairing.selftest"
@@ -168,6 +184,20 @@ enum PairingSelfTest {
 
     private static func keyData(_ key: SymmetricKey?) -> Data? {
         key?.withUnsafeBytes { Data($0) }
+    }
+
+    /// A small opaque test image encoded as `type` (a UTI such as "public.png").
+    private static func testImage(width: Int, height: Int, type: String) -> Data? {
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        guard let image = context.makeImage() else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, type as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 
     private static func sameMediaKeys(_ o: Outcome) -> Bool {

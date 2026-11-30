@@ -15,6 +15,7 @@ enum SenderDefaults {
             "sender.autoReduce": true,
             "sender.autoRestore": true,
             "sender.edgeSwitch": true,
+            "sender.remoteControl": true,
         ])
     }
 
@@ -31,7 +32,8 @@ enum SenderDefaults {
             systemAudio: d.bool(forKey: "sender.systemAudio"),
             autoReduce: d.bool(forKey: "sender.autoReduce"),
             autoRestore: d.bool(forKey: "sender.autoRestore"),
-            edgeSwitch: d.bool(forKey: "sender.edgeSwitch"))
+            edgeSwitch: d.bool(forKey: "sender.edgeSwitch"),
+            remoteControl: d.bool(forKey: "sender.remoteControl"))
     }
 }
 
@@ -65,6 +67,7 @@ struct SenderView: View {
     @AppStorage("sender.autoReduce") private var autoReduce = true
     @AppStorage("sender.autoRestore") private var autoRestore = true
     @AppStorage("sender.edgeSwitch") private var edgeSwitch = true
+    @AppStorage("sender.remoteControl") private var remoteControl = true
 
     let onBack: () -> Void
 
@@ -113,6 +116,7 @@ struct SenderView: View {
         .onChange(of: localCursor) { session.settingsChanged() }
         .onChange(of: receiverRight) { session.settingsChanged(); session.sendEdgeConfig() }
         .onChange(of: edgeSwitch) { session.sendEdgeConfig() }
+        .onChange(of: remoteControl) { session.controlSettingsChanged() }
         .onChange(of: autoReduce) { session.autoScaleSettingsChanged() }
         .onChange(of: autoRestore) { session.autoScaleSettingsChanged() }
         .onChange(of: systemAudio) { session.systemAudioChanged() }
@@ -190,10 +194,17 @@ struct SenderView: View {
             .pickerStyle(.segmented)
             .fixedSize()
 
+            Toggle(isOn: $remoteControl) {
+                Text("Allow the iMac to take control")
+                Text(remoteControl
+                     ? "The iMac can switch this MacBook to Second Display mode and control it in Normal Use (screen edge, picture-in-picture). Turn off if you don’t fully trust the iMac."
+                     : "Only this MacBook starts the Second Display mode (\(GlobalHotKey.label) here). The iMac’s keyboard and trackpad control it only then; the picture-in-picture just shows the screen.")
+            }
             Toggle(isOn: $edgeSwitch) {
                 Text("Switch at the screen edge")
                 Text("In Normal Use, push the pointer past the iMac’s \(receiverRight ? "left" : "right") edge to control this MacBook. Go back via the MacBook’s \(receiverRight ? "right" : "left") edge or \(GlobalHotKey.label) on the iMac. Best with Universal Control off.")
             }
+            .disabled(!remoteControl)
         } header: {
             Text("Arrangement & Control")
         }

@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+Security:
+
+- **Allow the iMac to take control** (MacBook, on by default): turned off, the iMac can no longer switch the MacBook to Second Display mode or control it in Normal Use; only the MacBook starts the Second Display mode. The iMac's window says when it is off.
+- **Menu bar:** the MacBook's icon shows when the iMac is controlling it, the iMac's icon when its camera or microphone run for the MacBook.
+- **iMac Microphone:** only DuoDisplay can play into it. Before, any app on the MacBook could put sound into what call apps record. Install the driver again (*Update…*).
+- **iMac Camera:** only DuoDisplay can feed it. Before, any app with camera access could push its own pictures into it.
+- **Microphone driver install:** checked against the running app's signature (from a copy only root can change) before it goes to `/Library/Audio/Plug-Ins/HAL`.
+- **Own builds** (`build.sh`) use the hardened runtime too, so no other program can load code into DuoDisplay and use its permissions.
+- **iMac:** accepts only a small PNG as pointer image (no other image formats), and at most 8 connections waiting to authenticate.
+
 ## [1.2] – 2026-11-30
 
 - **⌃⌥⌘D and ⌃⌥⌘P work even when another app or a system shortcut already uses them**: with the Accessibility permission, DuoDisplay now also reads the keys itself. Before, the shortcut could silently do nothing on one Mac. If it cannot work, the window says so.

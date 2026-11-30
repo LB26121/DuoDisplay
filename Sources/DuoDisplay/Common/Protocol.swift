@@ -154,6 +154,10 @@ struct ControlMessage: Codable {
     /// pipStart: show an extra (virtual) screen of the MacBook instead of mirroring its main screen.
     /// pipState: what is streamed (nil = a MacBook version that can only mirror).
     var pipExtended: Bool?
+    /// edgeConfig / pipState (sender → receiver): the iMac may take control of the MacBook – switch it
+    /// to Second Display mode, cross the screen edge, control it through the picture (setting on the
+    /// MacBook; nil = an older version, which always allows it).
+    var remoteControl: Bool?
     // cursorImage
     var png: Data?
     var cursorWidth: Double?

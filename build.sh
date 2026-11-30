@@ -56,10 +56,13 @@ BUNDLE_ID="${BUNDLE_ID:-local.duodisplay.DuoDisplay}"
 CAMERA_ID="$BUNDLE_ID.CameraExtension"
 
 ARCH_ARGS=()
-CS_FLAGS=(--timestamp=none)
+# Hardened runtime for every build, not only releases: without it any other program of this user
+# could start DuoDisplay with DYLD_INSERT_LIBRARIES and use its permissions (Accessibility, Screen
+# Recording, camera, microphone) and its pairing key.
+CS_FLAGS=(--options runtime --timestamp=none)
 if [[ $RELEASE == 1 ]]; then
     ARCH_ARGS=(--arch arm64 --arch x86_64)   # Intel iMacs are common Target Display Mode hosts
-    CS_FLAGS=(--options runtime --timestamp)  # both required for notarization
+    CS_FLAGS=(--options runtime --timestamp)  # secure timestamp: required for notarization
 fi
 swift build -c release ${ARCH_ARGS[@]+"${ARCH_ARGS[@]}"}
 BIN_DIR="$(swift build -c release ${ARCH_ARGS[@]+"${ARCH_ARGS[@]}"} --show-bin-path)"
@@ -115,7 +118,9 @@ fi
 DRIVER="$APP/Contents/Resources/DuoDisplayMic.driver"
 mkdir -p "$DRIVER/Contents/MacOS"
 cp Plugins/DuoDisplayMic/Info.plist "$DRIVER/Contents/Info.plist"
+# DD_APP_BUNDLE_ID: only this app may play into the virtual microphone (see DuoDisplayMic.c).
 clang -bundle -O2 -Wall -mmacosx-version-min=14.0 -arch arm64 -arch x86_64 \
+    "-DDD_APP_BUNDLE_ID=\"$BUNDLE_ID\"" \
     -framework CoreAudio -framework CoreFoundation \
     -o "$DRIVER/Contents/MacOS/DuoDisplayMic" Plugins/DuoDisplayMic/DuoDisplayMic.c
 if [[ $RELEASE == 1 ]]; then
@@ -197,9 +202,11 @@ else
 fi
 
 echo "Signed with: $SIGNED_WITH"
+# The app checks its own signature this way before it installs the microphone driver
+# (VirtualMic.install), so every build must pass it.
+codesign --verify --deep --strict "$APP"
 
 if [[ $RELEASE == 1 ]]; then
-    codesign --verify --deep --strict "$APP"
     ZIP="build/DuoDisplay-$VERSION.zip"
     rm -f "$ZIP"
     if [[ "${NOTARIZE:-1}" == 1 ]]; then
