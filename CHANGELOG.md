@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- **Check for Updates** in the window (section *Updates*): finds a newer release on GitHub, downloads it, checks its Developer ID signature and restarts into the new version. Own builds get a link to the download instead.
+
 ## [1.0] – 2026-11-26
 
 First release:

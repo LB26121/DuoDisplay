@@ -93,6 +93,7 @@ struct SenderView: View {
                 arrangementSection
                 qualitySection
                 advancedSection
+                UpdateSection()
                 RoleSection(symbol: "macbook", title: "Extend Display",
                             detail: "This Mac gets the extra display.",
                             disabledReason: session.isBusy ? "Disconnect first to change this." : nil,

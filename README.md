@@ -26,6 +26,8 @@ brew install --cask lb26121/duodisplay/duodisplay
 
 Or download `DuoDisplay-<version>.zip` from [Releases](https://github.com/LB26121/DuoDisplay/releases), unzip it and move `DuoDisplay.app` to `/Applications`. Releases are universal (Apple silicon and Intel), signed with a Developer ID and notarized, so they open without warnings and include the virtual camera. Requires macOS 14 or later.
 
+**Update:** in the DuoDisplay window, *Updates* → **Check for Updates**. If there is a newer release, **Update and Restart** installs it in place (only after checking that it is signed by the same developer). Update both Macs. With Homebrew, `brew upgrade --cask duodisplay` works too.
+
 ## Build from source
 
 Needs macOS 14+ and the Command Line Tools (Xcode optional):
