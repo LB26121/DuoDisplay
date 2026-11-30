@@ -1,20 +1,73 @@
-# DuoDisplay
+<p align="center">
+  <img src="Resources/AppIcon-Preview.png" width="128" height="128" alt="DuoDisplay icon">
+</p>
 
-Use one Mac as a low-latency second display for another, connected by a **Thunderbolt cable**.
+<h1 align="center">DuoDisplay</h1>
 
-- **⌃⌥⌘D** switches modes at any time.
+<p align="center">
+  <b>Use your iMac as a second display for your MacBook. Over one Thunderbolt cable, with ~7 ms latency.</b><br>
+  Apple dropped Target Display Mode. DuoDisplay brings it back for modern Macs, free and open source.
+</p>
+
+<p align="center">
+  <a href="https://github.com/LB26121/DuoDisplay/releases/latest"><img src="https://img.shields.io/github/v/release/LB26121/DuoDisplay?label=release" alt="Latest release"></a>
+  <a href="https://github.com/LB26121/DuoDisplay/releases"><img src="https://img.shields.io/github/downloads/LB26121/DuoDisplay/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-blue" alt="Universal">
+  <a href="https://github.com/LB26121/DuoDisplay/actions/workflows/ci.yml"><img src="https://github.com/LB26121/DuoDisplay/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/LB26121/DuoDisplay" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#setup-once">Setup</a> ·
+  <a href="#how-it-compares">Comparison</a> ·
+  <a href="#latency">Latency</a> ·
+  <a href="#how-it-works">How it works</a>
+</p>
+
+<!--
+  DEMO: put a short screen recording here, e.g.
+  <p align="center"><img src="docs/demo.gif" width="800" alt="Pressing ⌃⌥⌘D turns the iMac into a second display of the MacBook"></p>
+-->
+
+## Why
+
+You have an iMac with a beautiful display and a MacBook next to it. Since 2014, iMacs can no longer be used as an external monitor (Target Display Mode only works on iMacs from 2009 to 2014). Sidecar only works with an iPad, Universal Control shares keyboard and pointer but not the screen, and AirPlay goes over Wi‑Fi.
+
+DuoDisplay turns the iMac into a real extended display of the MacBook, over a Thunderbolt cable, and lets you switch back with one shortcut:
+
+- **⌃⌥⌘D** switches between *Second Display* and *Normal Use* at any time.
 - **⌃⌥⌘P** shows the MacBook screen as picture-in-picture on the iMac.
-
-Example setup: MacBook on the left, iMac on the right, keyboard and trackpad on the iMac.
 
 | Mode | iMac shows | iMac keyboard and trackpad control |
 |---|---|---|
 | **Second Display** | an extra display of the MacBook | the MacBook, including gestures |
 | **Normal Use** | its own desktop | the iMac. Push the pointer past the left edge to control the MacBook, past the MacBook's right edge to come back |
 
-In Second Display mode the MacBook's **sound** plays on the iMac. The MacBook also gets two new devices, **iMac Camera (DuoDisplay)** and **iMac Microphone (DuoDisplay)**, for FaceTime, Zoom, Teams etc. They only run while an app uses them.
+## Features
 
-The same app runs on both Macs. It lives in the menu bar and appears in the Dock only while its window is open.
+- 🖥️ **Extended display, not a mirror:** a real virtual display in Retina resolution, up to 120 Hz.
+- ⚡ **~7 ms from frame to decoded image** (ProRes over Thunderbolt), pointer drawn locally for zero-lag movement. [Measurements](#latency)
+- ⌨️ **One keyboard and trackpad for both Macs:** clicks, scrolling, gestures, ⌘-Tab, media keys. Or move between the Macs at the screen edge, like Universal Control.
+- 🔊 **Sound:** the MacBook's audio plays on the iMac speakers.
+- 📷 **iMac camera and microphone for the MacBook:** use them in FaceTime, Zoom, Teams etc. as *iMac Camera (DuoDisplay)* and *iMac Microphone (DuoDisplay)*.
+- 🪟 **Picture-in-picture:** keep an eye on the MacBook while working on the iMac, and control it right there.
+- 🔒 **Paired and encrypted:** only your own paired Mac can connect; video, audio and input are encrypted with AES-GCM.
+- 🍏 **Native and lightweight:** Swift, menu bar app, signed and notarized, auto-update built in.
+
+## How it compares
+
+| | Mac as display for another Mac | Connection | Display Mac's camera and mic in calls | Price |
+|---|---|---|---|---|
+| **DuoDisplay** | ✅ any Mac with macOS 14+ | Thunderbolt / USB4 cable | ✅ | free, open source |
+| Target Display Mode | only iMacs from 2009 to 2014 | Thunderbolt / Mini DisplayPort | ❌ | built in (discontinued) |
+| Sidecar | ❌ iPad only | cable or Wi‑Fi | ❌ | built in |
+| Universal Control | ❌ shares keyboard and pointer only | Wi‑Fi | ❌ | built in |
+| AirPlay to Mac | ✅ | Wi‑Fi / network | ❌ | built in |
+| Luna Display | ✅ | hardware adapter | ❌ | paid hardware |
+
+The example in this README is an iMac (display) and a MacBook, but any two Macs work. The same app runs on both. It lives in the menu bar and appears in the Dock only while its window is open.
 
 ## Install
 
@@ -24,25 +77,15 @@ On both Macs:
 brew install --cask lb26121/duodisplay/duodisplay
 ```
 
-Or download `DuoDisplay-<version>.zip` from [Releases](https://github.com/LB26121/DuoDisplay/releases), unzip it and move `DuoDisplay.app` to `/Applications`. Releases are universal (Apple silicon and Intel), signed with a Developer ID and notarized, so they open without warnings and include the virtual camera. Requires macOS 14 or later.
+Or download `DuoDisplay-<version>.zip` from [Releases](https://github.com/LB26121/DuoDisplay/releases/latest), unzip it and move `DuoDisplay.app` to `/Applications`. Releases are universal (Apple silicon and Intel), signed with a Developer ID and notarized, so they open without warnings and include the virtual camera. Requires macOS 14 or later.
 
 **Update:** in the DuoDisplay window, *Updates* → **Check for Updates**. If there is a newer release, **Update and Restart** installs it in place (only after checking that it is signed by the same developer). Update both Macs. With Homebrew, `brew upgrade --cask duodisplay` works too.
 
-## Build from source
-
-Needs macOS 14+ and the Command Line Tools (Xcode optional):
-
-```bash
-./build.sh
-```
-
-Copy `build/DuoDisplay.app` to `/Applications` on both Macs. If macOS blocks it on the second Mac ("unverified developer"):
-
-```bash
-xattr -dr com.apple.quarantine /Applications/DuoDisplay.app
-```
+Want to build it yourself? See [Build from source](#build-from-source).
 
 ## Setup (once)
+
+Example setup: MacBook on the left, iMac on the right, keyboard and trackpad on the iMac.
 
 1. **Cable:** Connect both Macs with a Thunderbolt 3/4/5 or USB4 cable. Recommended on both: System Settings → Network → Thunderbolt Bridge → Details → Hardware → Configure *Manually*, MTU *Jumbo (9000)*.
 2. **Turn off Universal Control** on both Macs (System Settings → Displays → Advanced), otherwise both react at the same screen edge.
@@ -52,6 +95,8 @@ xattr -dr com.apple.quarantine /Applications/DuoDisplay.app
 6. **Microphone** (MacBook): *Sound, Camera & Microphone* → *iMac Microphone* → **Install…** (asks for an admin password).
 7. **Camera** (MacBook): *iMac Camera* → **Activate…**, then allow it in System Settings → General → Login Items & Extensions → Camera Extensions. Release builds include it; your own builds need an Apple Developer signature, see [Virtual camera](#virtual-camera).
 8. **iMac:** under *Camera & Microphone for the MacBook*, allow camera and microphone.
+
+That's it. Press **⌃⌥⌘D**.
 
 **Uninstall the microphone driver:**
 
@@ -73,32 +118,6 @@ The camera extension is removed when you move DuoDisplay to the Trash.
 | iMac | Camera, Microphone | send them to the MacBook |
 
 The app shows what is missing and offers a button to grant it.
-
-### Signing
-
-`build.sh` signs every build with the hardened runtime, so no other program can load code into DuoDisplay and borrow its permissions. Without a certificate it signs ad-hoc, and macOS asks for the permissions again after every rebuild. If a self-signed certificate **DuoDisplay Local Signing** exists in its own keychain (`~/Library/Keychains/duodisplay-signing.keychain-db`, password in `~/Library/Application Support/DuoDisplay/signing-keychain-password`), `build.sh` uses it instead, so permissions survive rebuilds. Gatekeeper still treats the app as unverified.
-
-- Remove: `security delete-keychain ~/Library/Keychains/duodisplay-signing.keychain-db` and delete `~/Library/Application Support/DuoDisplay`.
-- Use your own certificate: `SIGN_IDENTITY="Apple Development: …" ./build.sh`.
-- **Release** (maintainers): `RELEASE=1 ./build.sh` builds a universal app with bundle ID `io.github.lb26121.DuoDisplay`, signs it with the *Developer ID Application* certificate (hardened runtime), notarizes and staples it, and writes `build/DuoDisplay-<version>.zip`. The version comes from the latest `v*` tag. Profiles: `DuoDisplay_DeveloperID.provisionprofile` and `DuoDisplay_Camera_DeveloperID.provisionprofile` in `~/Library/Application Support/DuoDisplay/developer-id/`. Notarization uses the `notarytool` keychain profile `duodisplay-notary`, or `NOTARY_KEY`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. Pushing a `v*` tag runs the same build in [release.yml](.github/workflows/release.yml), publishes the GitHub Release and updates the cask in [homebrew-duodisplay](https://github.com/LB26121/homebrew-duodisplay).
-
-### Virtual camera
-
-The iMac camera is a system extension, which macOS only activates in apps signed with an Apple certificate **and** provisioning profiles (paid Apple Developer account). Sound and microphone work without it.
-
-1. **Certificate:** Xcode → Settings → Accounts → your team → *Manage Certificates…* → **+** → *Apple Development*. Check with `security find-identity -v -p codesigning`.
-2. **Register both Macs** under Certificates, IDs & Profiles → Devices. Get the ID with `system_profiler SPHardwareDataType | grep "Provisioning UDID"`.
-3. **Two App IDs:** `local.duodisplay.DuoDisplay` with *System Extension*, `local.duodisplay.DuoDisplay.CameraExtension` with *App Groups*.
-4. **Two profiles** (*macOS App Development*), one per App ID, with your certificate and both Macs.
-5. **Build:**
-   ```bash
-   SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" \
-   APP_PROFILE=~/Downloads/DuoDisplay.provisionprofile \
-   CAMERA_PROFILE=~/Downloads/DuoDisplayCamera.provisionprofile \
-   ./build.sh
-   ```
-   Or save the profiles as `DuoDisplay_Development.provisionprofile` and `DuoDisplay_Camera_Development.provisionprofile` in `~/Library/Application Support/DuoDisplay/apple-dev/` and just run `./build.sh`. If Apple rejects the bundle ID, use your own (`BUNDLE_ID=com.yourname.DuoDisplay`) and adjust the App IDs.
-6. Copy the app to `/Applications` on both Macs and click *iMac Camera* → *Activate…* on the MacBook. macOS asks for all permissions once more.
 
 ## Usage
 
@@ -176,7 +195,55 @@ Only the paired Mac can connect, so other devices on the network can neither tak
 - **Sound** uses the output device active when switching modes. After plugging in headphones, press ⌃⌥⌘D twice.
 - **iMac Microphone** is mono 48 kHz; echo cancellation is up to the call app.
 
-## Tests
+## Build from source
+
+Needs macOS 14+ and the Command Line Tools (Xcode optional):
+
+```bash
+./build.sh
+```
+
+Copy `build/DuoDisplay.app` to `/Applications` on both Macs. If macOS blocks it on the second Mac ("unverified developer"):
+
+```bash
+xattr -dr com.apple.quarantine /Applications/DuoDisplay.app
+```
+
+<details>
+<summary><b>Signing</b></summary>
+
+`build.sh` signs every build with the hardened runtime, so no other program can load code into DuoDisplay and borrow its permissions. Without a certificate it signs ad-hoc, and macOS asks for the permissions again after every rebuild. If a self-signed certificate **DuoDisplay Local Signing** exists in its own keychain (`~/Library/Keychains/duodisplay-signing.keychain-db`, password in `~/Library/Application Support/DuoDisplay/signing-keychain-password`), `build.sh` uses it instead, so permissions survive rebuilds. Gatekeeper still treats the app as unverified.
+
+- Remove: `security delete-keychain ~/Library/Keychains/duodisplay-signing.keychain-db` and delete `~/Library/Application Support/DuoDisplay`.
+- Use your own certificate: `SIGN_IDENTITY="Apple Development: …" ./build.sh`.
+- **Release** (maintainers): `RELEASE=1 ./build.sh` builds a universal app with bundle ID `io.github.lb26121.DuoDisplay`, signs it with the *Developer ID Application* certificate (hardened runtime), notarizes and staples it, and writes `build/DuoDisplay-<version>.zip`. The version comes from the latest `v*` tag. Profiles: `DuoDisplay_DeveloperID.provisionprofile` and `DuoDisplay_Camera_DeveloperID.provisionprofile` in `~/Library/Application Support/DuoDisplay/developer-id/`. Notarization uses the `notarytool` keychain profile `duodisplay-notary`, or `NOTARY_KEY`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. Pushing a `v*` tag runs the same build in [release.yml](.github/workflows/release.yml), publishes the GitHub Release and updates the cask in [homebrew-duodisplay](https://github.com/LB26121/homebrew-duodisplay).
+
+</details>
+
+<a name="virtual-camera"></a>
+<details>
+<summary><b>Virtual camera</b></summary>
+
+The iMac camera is a system extension, which macOS only activates in apps signed with an Apple certificate **and** provisioning profiles (paid Apple Developer account). Sound and microphone work without it.
+
+1. **Certificate:** Xcode → Settings → Accounts → your team → *Manage Certificates…* → **+** → *Apple Development*. Check with `security find-identity -v -p codesigning`.
+2. **Register both Macs** under Certificates, IDs & Profiles → Devices. Get the ID with `system_profiler SPHardwareDataType | grep "Provisioning UDID"`.
+3. **Two App IDs:** `local.duodisplay.DuoDisplay` with *System Extension*, `local.duodisplay.DuoDisplay.CameraExtension` with *App Groups*.
+4. **Two profiles** (*macOS App Development*), one per App ID, with your certificate and both Macs.
+5. **Build:**
+   ```bash
+   SIGN_IDENTITY="Apple Development: Your Name (XXXXXXXXXX)" \
+   APP_PROFILE=~/Downloads/DuoDisplay.provisionprofile \
+   CAMERA_PROFILE=~/Downloads/DuoDisplayCamera.provisionprofile \
+   ./build.sh
+   ```
+   Or save the profiles as `DuoDisplay_Development.provisionprofile` and `DuoDisplay_Camera_Development.provisionprofile` in `~/Library/Application Support/DuoDisplay/apple-dev/` and just run `./build.sh`. If Apple rejects the bundle ID, use your own (`BUNDLE_ID=com.yourname.DuoDisplay`) and adjust the App IDs.
+6. Copy the app to `/Applications` on both Macs and click *iMac Camera* → *Activate…* on the MacBook. macOS asks for all permissions once more.
+
+</details>
+
+<details>
+<summary><b>Tests</b></summary>
 
 ```bash
 APP=build/DuoDisplay.app/Contents/MacOS/DuoDisplay
@@ -192,9 +259,13 @@ $APP --uisnapshot build/ui-snapshots  # all windows as PNG, light and dark
 open -n -W build/DuoDisplay.app --args --piptest /tmp/piptest.txt  # PiP window (moves the pointer)
 ```
 
+</details>
+
 ## Contributing
 
 Contributions are welcome, especially tests with two real Macs. See [CONTRIBUTING.md](CONTRIBUTING.md), report vulnerabilities as described in [SECURITY.md](SECURITY.md), and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in the [CHANGELOG](CHANGELOG.md).
+
+If DuoDisplay is useful to you, a ⭐ on GitHub helps others find it.
 
 ## License
 
