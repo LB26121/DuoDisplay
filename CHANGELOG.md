@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- **Second Display:** the brightness keys change the iMac's screen while the pointer is on the extra display (before, they always changed the MacBook's), like macOS does for the display under the pointer.
+
 ## [1.1] – 2026-11-30
 
 - **Check for Updates** in the window (section *Updates*): finds a newer release on GitHub, downloads it, checks its Developer ID signature and restarts into the new version. Own builds get a link to the download instead.

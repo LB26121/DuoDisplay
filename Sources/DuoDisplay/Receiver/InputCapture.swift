@@ -6,7 +6,8 @@ import os
 /// Receiver side: while active, swallows every keyboard / mouse / trackpad event on this Mac
 /// (incl. gestures and system shortcuts like ⌘-Tab) and hands the raw serialized CGEvent over
 /// for forwarding. ⌃⌥⌘D and ⌃⌥⌘P are never forwarded – they switch modes / picture-in-picture.
-/// The volume keys stay on this Mac while `volumeKeysStayHere` is set (MacBook sound plays here).
+/// The volume keys stay on this Mac while `volumeKeysStayHere` is set (MacBook sound plays here),
+/// the brightness keys while `brightnessKeysStayHere` is set and the MacBook's pointer is on this screen.
 final class InputCapture {
     /// Called on the tap thread with CGEventCreateData() bytes.
     var onEvent: ((Data) -> Void)?
@@ -29,11 +30,26 @@ final class InputCapture {
     }
     private let recentMotion = OSAllocatedUnfairLock(initialState: [Motion]())
     private let volumeHereBox = OSAllocatedUnfairLock(initialState: false)
+    private struct BrightnessState { var enabled = false; var pointerHere = false }
+    private let brightnessBox = OSAllocatedUnfairLock(initialState: BrightnessState())
 
     /// Volume up / down / mute act on this Mac instead of being forwarded (any thread).
     var volumeKeysStayHere: Bool {
         get { volumeHereBox.withLock { $0 } }
         set { volumeHereBox.withLock { $0 = newValue } }
+    }
+
+    /// Display mode: brightness up / down act on this Mac's screen while the MacBook's pointer is on
+    /// it (`pointerOnThisScreen`), like macOS does for the display under the pointer (any thread).
+    var brightnessKeysStayHere: Bool {
+        get { brightnessBox.withLock { $0.enabled } }
+        set { brightnessBox.withLock { $0.enabled = newValue } }
+    }
+
+    /// The MacBook reports its pointer on the extra display shown here (any thread).
+    var pointerOnThisScreen: Bool {
+        get { brightnessBox.withLock { $0.pointerHere } }
+        set { brightnessBox.withLock { $0.pointerHere = newValue } }
     }
 
     var isInstalled: Bool { tapThread?.isInstalled ?? false }
@@ -92,6 +108,9 @@ final class InputCapture {
         if volumeHereBox.withLock({ $0 }), VolumeKey.matches(type: type, event: event) {
             return Unmanaged.passUnretained(event)   // this Mac's own volume (with its on-screen display)
         }
+        if brightnessBox.withLock({ $0.enabled && $0.pointerHere }), BrightnessKey.matches(type: type, event: event) {
+            return Unmanaged.passUnretained(event)   // this Mac's own screen brightness
+        }
         if type == EventTypes.keyUp, let swallow = swallowHotkeyUp,
            event.getIntegerValueField(.keyboardEventKeycode) == swallow {
             swallowHotkeyUp = nil
@@ -123,10 +142,28 @@ enum VolumeKey {
     static let keyCodes: Set<Int64> = [0x48, 0x49, 0x4A]
 
     static func matches(type: UInt32, event: CGEvent) -> Bool {
+        AuxKey.matches(type: type, event: event, auxKeys: auxKeys, keyCodes: keyCodes)
+    }
+}
+
+/// The display brightness keys, sent the same ways as the volume keys.
+enum BrightnessKey {
+    /// NX_KEYTYPE_BRIGHTNESS_UP, NX_KEYTYPE_BRIGHTNESS_DOWN (IOKit ev_keymap.h).
+    static let auxKeys: Set<Int> = [2, 3]
+    /// Brightness up / down as key codes (Apple keyboards on some Macs).
+    static let keyCodes: Set<Int64> = [0x90, 0x91]
+
+    static func matches(type: UInt32, event: CGEvent) -> Bool {
+        AuxKey.matches(type: type, event: event, auxKeys: auxKeys, keyCodes: keyCodes)
+    }
+}
+
+private enum AuxKey {
+    static func matches(type: UInt32, event: CGEvent, auxKeys: Set<Int>, keyCodes: Set<Int64>) -> Bool {
         switch type {
         case EventTypes.keyDown, EventTypes.keyUp:
             return keyCodes.contains(event.getIntegerValueField(.keyboardEventKeycode))
-        case systemDefined:
+        case VolumeKey.systemDefined:
             guard let ns = NSEvent(cgEvent: event), ns.type == .systemDefined, ns.subtype.rawValue == 8 else { return false }
             return auxKeys.contains((ns.data1 >> 16) & 0xFFFF)
         default:
