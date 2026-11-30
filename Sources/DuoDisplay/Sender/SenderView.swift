@@ -82,6 +82,7 @@ struct SenderView: View {
             Form {
                 if session.isConnected { modeSection }
                 receiversSection
+                HotKeyNoticeSection()
                 RequirementsSection(
                     links: session.thunderboltLinks,
                     pairedName: session.pairedName,

@@ -141,3 +141,25 @@ struct AccessibilityStatusRow: View {
         }
     }
 }
+
+/// Shown only when ⌃⌥⌘D / ⌃⌥⌘P cannot be relied on on this Mac (taken by another app or a
+/// system shortcut, and no Accessibility permission for the fallback).
+struct HotKeyNoticeSection: View {
+    @ObservedObject private var model = AppModel.shared
+
+    var body: some View {
+        if let problem = model.hotKeyProblem {
+            Section {
+                NoticeRow(text: problem)
+                HStack(spacing: 6) {
+                    Button("Open Settings") { Permissions.openAccessibilitySettings() }
+                    Button("Allow…") { Permissions.requestAccessibility() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .controlSize(.small)
+            } header: {
+                Text("Shortcut")
+            }
+        }
+    }
+}
