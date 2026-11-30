@@ -34,6 +34,7 @@ struct ReceiverView: View {
                     onForget: { service.forgetPairing() })
                 displaySection
                 ReceiverMediaSection(media: service.media)
+                UpdateSection()
                 RoleSection(symbol: "display", title: "Use as Display",
                             detail: "This Mac shows the MacBook’s display.",
                             onChange: onBack)
