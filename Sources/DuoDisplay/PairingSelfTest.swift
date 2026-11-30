@@ -156,7 +156,7 @@ enum PairingSelfTest {
         check("pointer size and hotspot checked",
               CursorImageDecoder.isValid(size: CGSize(width: 32, height: 32), hotspot: CGPoint(x: 4, y: 4))
               && !CursorImageDecoder.isValid(size: CGSize(width: 32, height: 32), hotspot: CGPoint(x: 40, y: 4))
-              && !CursorImageDecoder.isValid(size: CGSize(width: .infinity, height: 32), hotspot: .zero)
+              && !CursorImageDecoder.isValid(size: CGSize(width: CGFloat.infinity, height: 32), hotspot: .zero)
               && !CursorImageDecoder.isValid(size: CGSize(width: 5000, height: 32), hotspot: .zero))
 
         if CommandLine.arguments.contains("--keychain") {
