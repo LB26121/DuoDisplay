@@ -459,7 +459,6 @@ final class ReceiverService: ObservableObject {
         }
     }
 
-    /// ⌃⌥⌘D on this Mac, or the menu / button.
     /// ⌃⌥⌘D on this Mac, from the capture tap or the global hotkey.
     func hotkeyPressed() {
         // Emergency exit while controlling the MacBook: take keyboard and pointer back.
@@ -470,6 +469,7 @@ final class ReceiverService: ObservableObject {
         }
     }
 
+    /// Switches the mode: the menu, the mode picker, or ⌃⌥⌘D outside an edge session.
     func requestToggle() {
         guard let control else { return }
         endEdgeSession(fraction: nil, notifyPeer: true)

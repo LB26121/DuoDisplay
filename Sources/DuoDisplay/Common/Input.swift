@@ -54,13 +54,18 @@ final class GlobalHotKey: ObservableObject {
     @Published private(set) var carbonFailures: [String] = []
     /// The listen-only tap is running (the shortcuts work even if Carbon lost them).
     @Published private(set) var tapActive = false
+    /// Last known state of the Accessibility permission (checked by the timer).
+    @Published private(set) var accessibilityGranted = Permissions.accessibilityGranted
 
     /// The shortcut cannot be relied on: Carbon was refused and the tap is not running.
     var problem: String? {
         guard !carbonFailures.isEmpty, !tapActive else { return nil }
         let keys = carbonFailures.joined(separator: " and ")
         let verb = carbonFailures.count > 1 ? "are" : "is"
-        return "\(keys) \(verb) already used by another app or a system shortcut. Allow DuoDisplay under Accessibility so it works anyway, or free the shortcut in the other app."
+        let used = "\(keys) \(verb) already used by another app or a system shortcut."
+        return accessibilityGranted
+            ? "\(used) Free the shortcut in the other app, then restart DuoDisplay."
+            : "\(used) Allow DuoDisplay under Accessibility so it works anyway, or free the shortcut in the other app."
     }
 
     private var hotKeyRefs: [EventHotKeyRef] = []
@@ -101,14 +106,11 @@ final class GlobalHotKey: ObservableObject {
         if installStatus != noErr { failures = [Self.label, Self.pipLabel] }
         carbonFailures = failures
 
-        installTap()
-        if !tapActive {
-            // The Accessibility permission may be granted later: keep trying.
-            retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] timer in
-                guard let self else { timer.invalidate(); return }
-                self.installTap()
-                if self.tapActive { timer.invalidate(); self.retryTimer = nil }
-            }
+        updateTap()
+        // The Accessibility permission can be granted or revoked at any time.
+        retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            self.updateTap()
         }
     }
 
@@ -119,8 +121,18 @@ final class GlobalHotKey: ObservableObject {
         if let handlerRef { RemoveEventHandler(handlerRef) }
     }
 
-    private func installTap() {
-        guard tapThread == nil, Permissions.accessibilityGranted else { return }
+    /// Installs the tap when the permission is there, drops it when the permission was revoked
+    /// (macOS then stops delivering events to it). Main thread.
+    private func updateTap() {
+        let granted = Permissions.accessibilityGranted
+        if granted != accessibilityGranted { accessibilityGranted = granted }
+        if !granted, let tapThread {
+            tapThread.uninstall()
+            self.tapThread = nil
+            tapActive = false
+            ddLog.info("hotkey: listen-only tap removed, Accessibility revoked")
+        }
+        guard tapThread == nil, granted else { return }
         let thread = EventTapThread { [weak self] _, _, event in
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 if Self.matches(event) { self?.fire(id: Self.switchID, via: "tap") }
