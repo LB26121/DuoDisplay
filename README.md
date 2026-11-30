@@ -76,7 +76,7 @@ The app shows what is missing and offers a button to grant it.
 
 ### Signing
 
-`build.sh` creates a self-signed certificate, **DuoDisplay Local Signing**, so permissions survive rebuilds. It lives in its own keychain (`~/Library/Keychains/duodisplay-signing.keychain-db`), whose password is in `~/Library/Application Support/DuoDisplay/`. Gatekeeper still treats the app as unverified.
+`build.sh` signs every build with the hardened runtime, so no other program can load code into DuoDisplay and borrow its permissions. Without a certificate it signs ad-hoc, and macOS asks for the permissions again after every rebuild. If a self-signed certificate **DuoDisplay Local Signing** exists in its own keychain (`~/Library/Keychains/duodisplay-signing.keychain-db`, password in `~/Library/Application Support/DuoDisplay/signing-keychain-password`), `build.sh` uses it instead, so permissions survive rebuilds. Gatekeeper still treats the app as unverified.
 
 - Remove: `security delete-keychain ~/Library/Keychains/duodisplay-signing.keychain-db` and delete `~/Library/Application Support/DuoDisplay`.
 - Use your own certificate: `SIGN_IDENTITY="Apple Development: …" ./build.sh`.
@@ -106,12 +106,13 @@ The iMac camera is a system extension, which macOS only activates in apps signed
 - **Second Display:** all iMac input goes to the MacBook: clicks, scrolling, gestures, ⌘-Tab, media keys. Volume keys control the iMac while its speakers play the MacBook's sound. Brightness keys change the screen the pointer is on: the iMac while it is on the extra display, the MacBook otherwise. Switching back moves the extra display's windows to the MacBook.
 - **Edge switch (Normal Use):** push the pointer past the iMac's edge and it appears on the MacBook at the same height. A small resistance (6 pt) prevents accidental switches; while a button is held the pointer stays put. Mirrored if the iMac is on the left. ⌃⌥⌘D, or 1.5 s without reply from the MacBook, returns control to the iMac.
 - **Picture-in-picture (⌃⌥⌘P):** a floating window on the iMac shows the MacBook screen, either *Mirrored* or *Extended* (an extra display). Move the pointer into the window to control the MacBook, out past any edge to return. Drag the title bar to move, the edges to resize. The iMac remembers position, size and whether it was open.
+- **Allow the iMac to take control** (MacBook, *Arrangement & Control*, on by default): the iMac may switch the MacBook to Second Display mode and control it in Normal Use (screen edge, picture-in-picture). Turned off, only the MacBook starts the Second Display mode, the iMac's input reaches the MacBook only then, and the picture-in-picture just shows the screen. While the iMac controls the MacBook in Normal Use, the MacBook's menu bar icon changes to a pointer with rays.
 - **Settings** on the MacBook (codec, resolution, frame rate, bitrate, pointer) apply immediately.
   - **Codec:** *ProRes* (default) is fastest but needs ~250–600 Mbit/s, i.e. Thunderbolt with Jumbo MTU. Otherwise DuoDisplay falls back to *HEVC*: far less data, ~4 ms slower.
   - **Frame rate:** *Match iMac* (60 Hz) by default. 120 Hz saves a few ms but doubles the MacBook's work.
   - **Resolution** steps down automatically (2× → 1.5× → 1×) if the encoder can't keep up.
   - **Draw pointer locally** (default): the iMac draws the pointer itself, so it moves with network latency (<1 ms) instead of video latency.
-- **Video calls on the MacBook:** choose *iMac Camera (DuoDisplay)* and *iMac Microphone (DuoDisplay)*. The camera works in both modes while the Macs are paired.
+- **Video calls on the MacBook:** choose *iMac Camera (DuoDisplay)* and *iMac Microphone (DuoDisplay)*. The camera works in both modes while the Macs are paired. While camera or microphone run for the MacBook, the iMac's menu bar icon shows a camera or microphone.
 
 ## Latency
 
@@ -160,6 +161,9 @@ Only the paired Mac can connect, so other devices on the network can neither tak
 - Every connection derives fresh keys. The control channel and every UDP media packet are encrypted with AES-GCM; foreign, modified and replayed packets are dropped.
 - Both Macs need the same DuoDisplay version.
 - After a rejected pairing the iMac ignores new attempts for 10 s, and always in Second Display mode.
+- **Pairing means trust in both directions.** The iMac's keyboard and trackpad control the MacBook, and the MacBook can switch on the iMac's camera and microphone. Pair only your own Macs. If you don't fully trust the iMac, turn off *Allow the iMac to take control* on the MacBook.
+- Only DuoDisplay can feed *iMac Camera* and *iMac Microphone*: other apps' pictures and sound are refused. The microphone driver is installed only after its signature matches the running app.
+- Data from the other Mac is never run as code. The pointer image is only accepted as a small PNG.
 
 ## Limitations
 

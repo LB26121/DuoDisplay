@@ -8,11 +8,18 @@
 //
 // The sink stream carries the custom property 'ddon' ("1" / "0"): whether any app is reading
 // the camera right now. The DuoDisplay app polls it and only then switches the iMac camera on.
+//
+// Only the DuoDisplay app may feed the sink (code signing identifier = the app's bundle ID):
+// otherwise any app with camera access could push its own pictures into the "iMac Camera"
+// of a running call, or take the sink over.
 
 import Foundation
 import CoreMediaIO
 import CoreMedia
 import CoreVideo
+import os
+
+private let log = Logger(subsystem: "local.duodisplay", category: "camera")
 
 enum CameraConfig {
     static let width: Int32 = 1920
@@ -23,6 +30,12 @@ enum CameraConfig {
     static let sourceUUID = UUID(uuidString: "84663A03-F683-43E0-B67B-A8A1DB97C804")!
     static let sinkUUID = UUID(uuidString: "89236444-48B6-4966-AF84-B67E105897C0")!
     static let demandProperty = CMIOExtensionProperty(rawValue: "4cc_ddon_glob_0000")
+    /// The app that bundles this extension (its ID is "<app bundle ID>.CameraExtension").
+    static let appBundleID: String? = {
+        let suffix = ".CameraExtension"
+        guard let own = Bundle.main.bundleIdentifier, own.hasSuffix(suffix), own.count > suffix.count else { return nil }
+        return String(own.dropLast(suffix.count))
+    }()
 }
 
 final class DeviceSource: NSObject, CMIOExtensionDeviceSource {
@@ -218,7 +231,12 @@ final class StreamSource: NSObject, CMIOExtensionStreamSource {
     func setStreamProperties(_ streamProperties: CMIOExtensionStreamProperties) throws {}
 
     func authorizedToStartStream(for client: CMIOExtensionClient) -> Bool {
-        if isSink { owner.setSinkClient(client) }
+        guard isSink else { return true }   // the camera itself: any app may read it
+        guard let app = CameraConfig.appBundleID, client.signingID == app else {
+            log.error("Camera input refused for \(client.signingID ?? "unsigned", privacy: .public) (pid \(client.pid)): only DuoDisplay may feed it")
+            return false
+        }
+        owner.setSinkClient(client)
         return true
     }
 

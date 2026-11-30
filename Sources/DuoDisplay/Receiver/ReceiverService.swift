@@ -30,6 +30,9 @@ final class ReceiverService: ObservableObject {
     }
     /// Copy of `peerEdge` for the control queue (pointer coming back from the MacBook).
     private let peerEdgeBox = OSAllocatedUnfairLock<ScreenEdge?>(initialState: nil)
+    /// The MacBook lets this Mac take control (its setting "Allow the iMac to take control"):
+    /// switch it to display mode, cross the edge, control it through the picture.
+    @Published private(set) var peerAllowsControl = true
     @Published var showStats = false
     /// Wait for the iMac's refresh before showing a frame: no tear lines while scrolling,
     /// Ø ~8 ms more delay at 60 Hz.
@@ -232,9 +235,24 @@ final class ReceiverService: ObservableObject {
 
     // MARK: Connection
 
+    /// Connections that have not authenticated yet, at most. The MacBook needs one at a time (a few
+    /// while it reconnects); more would only let any device on the network tie up memory here.
+    private static let maxPendingChannels = 8
+
     /// The current session stays until the newcomer has proven it is the paired MacBook (a
     /// reconnecting MacBook does so right away) – a stray or foreign connection never takes over.
     private func accept(_ connection: NWConnection) {
+        if pendingChannels.count >= Self.maxPendingChannels {
+            // Make room by dropping the oldest waiting connection (not one showing a pairing code),
+            // never the newcomer: otherwise a few idle connections would keep the real MacBook out,
+            // while it authenticates within milliseconds.
+            guard let oldest = pendingChannels.first(where: { $0 !== pairingChannel }) else {
+                connection.cancel()
+                return
+            }
+            ddLog.notice("Too many connections waiting to authenticate: dropping the oldest")
+            dropPending(oldest)
+        }
         let channel = ControlChannel(connection: connection, queue: controlQueue)
         let handshake = ServerHandshake(channel: channel, ownName: name)
         handshake.onEvent = { [weak self, weak channel] event in
@@ -406,6 +424,7 @@ final class ReceiverService: ObservableObject {
             media.handleDemand(camera: message.camera ?? false, microphone: message.microphone ?? false)
         case .edgeConfig:
             peerEdge = message.edge
+            peerAllowsControl = message.remoteControl ?? true
             // A session through the picture-in-picture window does not depend on the screen edge
             // (the MacBook ends it itself when it loses the Accessibility permission).
             if peerEdge == nil, pipSessionBox.withLock({ $0 }) == nil { endEdgeSession(fraction: nil, notifyPeer: false) }
@@ -425,11 +444,15 @@ final class ReceiverService: ObservableObject {
                 let size = CGSize(width: w, height: h)
                 let previous = pipMacPoints.withLock { points -> CGSize in let old = points; points = size; return old }
                 pipControllable = message.pipControl ?? false
+                if let allowed = message.remoteControl { peerAllowsControl = allowed }
                 if pipExtended && message.pipExtended == nil {
                     pipProblem = "The MacBook can only mirror. Update DuoDisplay there to use “Extended”."
+                } else if pipControllable {
+                    pipProblem = nil
+                } else if !peerAllowsControl {
+                    pipProblem = "The picture only shows the MacBook’s screen: control from the iMac is turned off on the MacBook."
                 } else {
-                    pipProblem = pipControllable ? nil
-                        : "Controlling through the picture needs Accessibility permission for DuoDisplay on the MacBook."
+                    pipProblem = "Controlling through the picture needs Accessibility permission for DuoDisplay on the MacBook."
                 }
                 // Sent again when only the permission changed: the window stays as it is then.
                 if !pipShowing || previous != size {
@@ -447,10 +470,13 @@ final class ReceiverService: ObservableObject {
         case .pipToggle:
             togglePiP()
         case .cursorImage:
-            guard let png = message.png, let w = message.cursorWidth, let h = message.cursorHeight,
-                  let rep = NSBitmapImageRep(data: png), let image = rep.cgImage else { return }
-            renderer.presenter.setCursorImage(image, sizePoints: CGSize(width: w, height: h),
-                                        hotspot: CGPoint(x: message.hotspotX ?? 0, y: message.hotspotY ?? 0))
+            // Only a PNG of pointer size is decoded (see CursorImageDecoder).
+            guard let png = message.png, let w = message.cursorWidth, let h = message.cursorHeight else { return }
+            let size = CGSize(width: w, height: h)
+            let hotspot = CGPoint(x: message.hotspotX ?? 0, y: message.hotspotY ?? 0)
+            guard CursorImageDecoder.isValid(size: size, hotspot: hotspot),
+                  let image = CursorImageDecoder.decode(png) else { return }
+            renderer.presenter.setCursorImage(image, sizePoints: size, hotspot: hotspot)
         case .stats:
             // The MacBook's side of the stream (resolution, Hz, encoder, capture delay).
             guard mode == .display, let text = message.text else { return }
@@ -480,6 +506,11 @@ final class ReceiverService: ObservableObject {
             enterLocal()
             message.mode = .local
         } else {
+            // The MacBook refuses it anyway (the window says why).
+            guard peerAllowsControl else {
+                NSSound.beep()
+                return
+            }
             message.mode = .display
         }
         control.send(message)
@@ -491,6 +522,7 @@ final class ReceiverService: ObservableObject {
         endEdgeSession(fraction: nil, notifyPeer: false)
         stopPiP(notifyPeer: false)
         peerEdge = nil
+        peerAllowsControl = true
         enterLocal()
         media.detach()
         udp.setOpener(nil)

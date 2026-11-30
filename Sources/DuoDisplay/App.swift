@@ -88,6 +88,7 @@ final class AppModel: ObservableObject {
         // Re-publish child changes so the menu bar icon/menu update.
         observers = [sender.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
                      receiver.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+                     receiver.media.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
                      hotKey.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
         activateRole()
     }
@@ -142,7 +143,29 @@ final class AppModel: ObservableObject {
 
     var menuBarSymbol: String {
         guard isConnected else { return "display.trianglebadge.exclamationmark" }
+        // Visible even with the window closed: the other Mac is using this one right now.
+        if role == "sender" && sender.edgeActive { return "cursorarrow.rays" }
+        if role == "receiver" && receiver.media.cameraActive { return "video.fill" }
+        if role == "receiver" && receiver.media.micActive { return "mic.fill" }
         return currentMode == .display ? "display.2" : "display"
+    }
+
+    /// What the other Mac is doing with this one right now (shown in the menu), nil if nothing.
+    var remoteActivity: String? {
+        guard isConnected else { return nil }
+        switch role {
+        case "sender":
+            return sender.edgeActive ? "The iMac is controlling this MacBook" : nil
+        case "receiver":
+            switch (receiver.media.cameraActive, receiver.media.micActive) {
+            case (true, true): return "Camera and microphone are on for the MacBook"
+            case (true, false): return "Camera is on for the MacBook"
+            case (false, true): return "Microphone is on for the MacBook"
+            case (false, false): return nil
+            }
+        default:
+            return nil
+        }
     }
 
     var statusText: String {
@@ -159,6 +182,9 @@ struct MenuContent: View {
 
     var body: some View {
         Section(model.statusText) {
+            if let activity = model.remoteActivity {
+                Text(activity)
+            }
             if model.isConnected {
                 Button {
                     model.toggle()

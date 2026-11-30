@@ -102,6 +102,10 @@ struct ReceiverView: View {
             StatusRow(symbol: edge == .left ? "arrow.left.to.line" : "arrow.right.to.line", color: .blue,
                       title: "Switch at the \(edge == .left ? "left" : "right") edge",
                       detail: "Push the pointer past it to control the MacBook.")
+        } else if !service.peerAllowsControl {
+            StatusRow(symbol: "hand.raised.fill", color: .gray,
+                      title: "Control from this Mac is off",
+                      detail: "Turned off on the MacBook. The Second Display mode can only be started there (\(GlobalHotKey.label) on the MacBook).")
         } else {
             StatusRow(symbol: "rectangle.portrait.slash", color: .gray,
                       title: "Edge switch is off",
