@@ -103,7 +103,7 @@ The iMac camera is a system extension, which macOS only activates in apps signed
 ## Usage
 
 - **⌃⌥⌘D** (on either Mac, the menu bar icon or the window) switches modes. On the iMac it is never forwarded, so it always gets you out, even if the MacBook hangs. If the connection drops, the iMac gets its input back immediately.
-- **Second Display:** all iMac input goes to the MacBook: clicks, scrolling, gestures, ⌘-Tab, media keys. Volume keys control the iMac while its speakers play the MacBook's sound. Switching back moves the extra display's windows to the MacBook.
+- **Second Display:** all iMac input goes to the MacBook: clicks, scrolling, gestures, ⌘-Tab, media keys. Volume keys control the iMac while its speakers play the MacBook's sound. Brightness keys change the screen the pointer is on: the iMac while it is on the extra display, the MacBook otherwise. Switching back moves the extra display's windows to the MacBook.
 - **Edge switch (Normal Use):** push the pointer past the iMac's edge and it appears on the MacBook at the same height. A small resistance (6 pt) prevents accidental switches; while a button is held the pointer stays put. Mirrored if the iMac is on the left. ⌃⌥⌘D, or 1.5 s without reply from the MacBook, returns control to the iMac.
 - **Picture-in-picture (⌃⌥⌘P):** a floating window on the iMac shows the MacBook screen, either *Mirrored* or *Extended* (an extra display). Move the pointer into the window to control the MacBook, out past any edge to return. Drag the title bar to move, the edges to resize. The iMac remembers position, size and whether it was open.
 - **Settings** on the MacBook (codec, resolution, frame rate, bitrate, pointer) apply immediately.
@@ -177,7 +177,7 @@ Only the paired Mac can connect, so other devices on the network can neither tak
 ```bash
 APP=build/DuoDisplay.app/Contents/MacOS/DuoDisplay
 $APP --selftest       # video pipeline over loopback, incl. packet loss
-$APP --inputtest      # input events survive transfer, volume keys
+$APP --inputtest      # input events survive transfer, volume and brightness keys
 $APP --pairtest       # pairing, authentication, encryption (--keychain: real keychain)
 $APP --displaytest    # virtual display: HiDPI mode and placement
 $APP --edgetest       # edge detection, picture-in-picture entry/exit

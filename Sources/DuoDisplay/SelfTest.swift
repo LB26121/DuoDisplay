@@ -121,7 +121,7 @@ enum SelfTest {
             check("gesture progress", abs(r.getDoubleValueField(CGEventField(rawValue: 124)!) - 0.42) < 0.001)
         } else { check("serialization", false) }
 
-        print("Volume keys (stay on the iMac in Second Display mode):")
+        print("Volume and brightness keys (can stay on the iMac in Second Display mode):")
         func auxKey(_ key: Int, down: Bool = true) -> CGEvent? {
             NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
                                context: nil, subtype: 8, data1: (key << 16) | ((down ? 0xA : 0xB) << 8), data2: -1)?.cgEvent
@@ -135,6 +135,17 @@ enum SelfTest {
             isVolume(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode($0), keyDown: true)) })
         check("normal key (Tab, F11) is forwarded",
               !isVolume(key) && !isVolume(CGEvent(keyboardEventSource: nil, virtualKey: 0x67, keyDown: true)))
+        func isBrightness(_ e: CGEvent?) -> Bool { e.map { BrightnessKey.matches(type: $0.type.rawValue, event: $0) } ?? false }
+        check("brightness up / down recognized (pressed and released)",
+              isBrightness(auxKey(2)) && isBrightness(auxKey(3)) && isBrightness(auxKey(2, down: false)))
+        check("volume, play, keyboard light are not brightness",
+              !isBrightness(auxKey(0)) && !isBrightness(auxKey(7)) && !isBrightness(auxKey(16)) && !isBrightness(auxKey(21)))
+        check("brightness key codes", [0x90, 0x91].allSatisfy {
+            isBrightness(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode($0), keyDown: true)) })
+        check("normal key (Tab) is not brightness", !isBrightness(key))
+        func press(_ e: CGEvent?) -> BrightnessKey.Press? { e.flatMap { BrightnessKey.press(type: $0.type.rawValue, event: $0) } }
+        check("brightness pressed / released",
+              press(auxKey(2))?.down == true && press(auxKey(2, down: false))?.down == false && press(auxKey(0)) == nil)
         if let up = auxKey(0), let r = roundtrip(up) {
             check("CGEvent type 14 recognized after serialization", r.type.rawValue == VolumeKey.systemDefined && isVolume(r))
         } else { check("serialization", false) }

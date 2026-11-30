@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 ## [Unreleased]
 
 - **⌃⌥⌘D and ⌃⌥⌘P work even when another app or a system shortcut already uses them**: with the Accessibility permission, DuoDisplay now also reads the keys itself. Before, the shortcut could silently do nothing on one Mac. If it cannot work, the window says so.
+- **Second Display:** the brightness keys change the iMac's screen while the pointer is on the extra display (before, they always changed the MacBook's), like macOS does for the display under the pointer.
 
 ## [1.1] – 2026-11-30
 
