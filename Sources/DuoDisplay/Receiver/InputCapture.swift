@@ -19,6 +19,10 @@ final class InputCapture {
     private var tapThread: EventTapThread?
     /// Key code of a hotkey whose key-up is still to be swallowed.
     private var swallowHotkeyUp: Int64?
+    /// Brightness keys held down, by where their key-down went (tap thread). Repeats and the key-up
+    /// follow the key-down, so a key is never split across both Macs while the pointer moves.
+    private var brightnessHeldHere = Set<Int>()
+    private var brightnessHeldThere = Set<Int>()
     /// Recently forwarded pointer motion (event timestamp, delta), written on the tap thread.
     private struct Motion { var time: UInt64; var received: UInt64; var dx: Double; var dy: Double }
 
@@ -73,6 +77,8 @@ final class InputCapture {
 
     func setActive(_ active: Bool) {
         swallowHotkeyUp = nil
+        brightnessHeldHere.removeAll()
+        brightnessHeldThere.removeAll()
         if active { recentMotion.withLock { $0.removeAll(keepingCapacity: true) } }
         tapThread?.setEnabled(active)
     }
@@ -96,6 +102,22 @@ final class InputCapture {
         }
     }
 
+    /// Whether a brightness key event acts on this Mac: a key-down while enabled and the pointer is
+    /// here, repeats and the key-up wherever the key-down went.
+    private func brightnessStaysHere(_ press: BrightnessKey.Press) -> Bool {
+        if press.down {
+            if brightnessHeldThere.contains(press.key) { return false }
+            if brightnessHeldHere.contains(press.key) || brightnessBox.withLock({ $0.enabled && $0.pointerHere }) {
+                brightnessHeldHere.insert(press.key)
+                return true
+            }
+            brightnessHeldThere.insert(press.key)
+            return false
+        }
+        brightnessHeldThere.remove(press.key)
+        return brightnessHeldHere.remove(press.key) != nil
+    }
+
     private func handle(type: UInt32, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == EventTypes.keyDown, GlobalHotKey.matches(event) || GlobalHotKey.matchesPiP(event) {
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -108,7 +130,7 @@ final class InputCapture {
         if volumeHereBox.withLock({ $0 }), VolumeKey.matches(type: type, event: event) {
             return Unmanaged.passUnretained(event)   // this Mac's own volume (with its on-screen display)
         }
-        if brightnessBox.withLock({ $0.enabled && $0.pointerHere }), BrightnessKey.matches(type: type, event: event) {
+        if let press = BrightnessKey.press(type: type, event: event), brightnessStaysHere(press) {
             return Unmanaged.passUnretained(event)   // this Mac's own screen brightness
         }
         if type == EventTypes.keyUp, let swallow = swallowHotkeyUp,
@@ -155,6 +177,24 @@ enum BrightnessKey {
 
     static func matches(type: UInt32, event: CGEvent) -> Bool {
         AuxKey.matches(type: type, event: event, auxKeys: auxKeys, keyCodes: keyCodes)
+    }
+
+    /// Which key (aux keys as 1000 + key) and whether it went down (also a repeat) or up.
+    struct Press { var key: Int; var down: Bool }
+
+    static func press(type: UInt32, event: CGEvent) -> Press? {
+        switch type {
+        case EventTypes.keyDown, EventTypes.keyUp:
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            return keyCodes.contains(code) ? Press(key: Int(code), down: type == EventTypes.keyDown) : nil
+        case VolumeKey.systemDefined:
+            guard let ns = NSEvent(cgEvent: event), ns.type == .systemDefined, ns.subtype.rawValue == 8 else { return nil }
+            let key = (ns.data1 >> 16) & 0xFFFF
+            guard auxKeys.contains(key) else { return nil }
+            return Press(key: 1000 + key, down: (ns.data1 >> 8) & 0xFF != 0xB)   // 0xA down, 0xB up
+        default:
+            return nil
+        }
     }
 }
 

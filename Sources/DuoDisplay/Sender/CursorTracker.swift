@@ -43,7 +43,8 @@ final class CursorTracker {
             self.bounds.withLock { $0 = b }   // user may rearrange displays
         }
         pollImage()
-        if let location = CGEvent(source: nil)?.location { report(location) }
+        // Forced: also "not on the extra display", so the receiver drops a stale state.
+        if let location = CGEvent(source: nil)?.location { report(location, force: true) }
         return true
     }
 

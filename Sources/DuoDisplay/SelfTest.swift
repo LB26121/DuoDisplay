@@ -143,6 +143,9 @@ enum SelfTest {
         check("brightness key codes", [0x90, 0x91].allSatisfy {
             isBrightness(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode($0), keyDown: true)) })
         check("normal key (Tab) is not brightness", !isBrightness(key))
+        func press(_ e: CGEvent?) -> BrightnessKey.Press? { e.flatMap { BrightnessKey.press(type: $0.type.rawValue, event: $0) } }
+        check("brightness pressed / released",
+              press(auxKey(2))?.down == true && press(auxKey(2, down: false))?.down == false && press(auxKey(0)) == nil)
         if let up = auxKey(0), let r = roundtrip(up) {
             check("CGEvent type 14 recognized after serialization", r.type.rawValue == VolumeKey.systemDefined && isVolume(r))
         } else { check("serialization", false) }

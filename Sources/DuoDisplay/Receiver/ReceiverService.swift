@@ -409,7 +409,7 @@ final class ReceiverService: ObservableObject {
             }
         case .audioRoute:
             peerAudioHere = message.audio ?? false
-            updateVolumeKeys()
+            updateKeyRouting()
         case .mediaDemand:
             media.handleDemand(camera: message.camera ?? false, microphone: message.microphone ?? false)
         case .edgeConfig:
@@ -485,7 +485,7 @@ final class ReceiverService: ObservableObject {
 
     private func endSession() {
         peerAudioHere = false
-        updateVolumeKeys()
+        updateKeyRouting()
         endEdgeSession(fraction: nil, notifyPeer: false)
         stopPiP(notifyPeer: false)
         peerEdge = nil
@@ -537,6 +537,8 @@ final class ReceiverService: ObservableObject {
         // (e.g. "Mauszeiger lokal zeichnen"), so the presenter must pick up the new pointer mode.
         streamWindow.show(on: screen, contentPoints: CGSize(width: pointW, height: pointH),
                           topInset: topInset, localCursor: localCursor)
+        // Without the local pointer the MacBook reports no positions: the last one would stick.
+        if !localCursor { input.pointerOnThisScreen = false }
         if mode != .display {
             endEdgeSession(fraction: nil, notifyPeer: false)
             statsLine = ""
@@ -549,7 +551,7 @@ final class ReceiverService: ObservableObject {
             mode = .display
             updateEdgeWatcher()
         }
-        updateVolumeKeys()
+        updateKeyRouting()
     }
 
     private func enterLocal() {
@@ -564,7 +566,7 @@ final class ReceiverService: ObservableObject {
         activity = nil
         mode = .local
         updateEdgeWatcher()
-        updateVolumeKeys()
+        updateKeyRouting()
         NSApp.hide(nil)   // give focus back to whatever was in front before
     }
 
@@ -773,7 +775,7 @@ final class ReceiverService: ObservableObject {
     /// Display mode with the MacBook's sound on these speakers: volume up / down / mute change this
     /// Mac's output volume (they are not forwarded). Otherwise they go to the MacBook as before.
     /// Also decides where the brightness keys go (see InputCapture.brightnessKeysStayHere).
-    private func updateVolumeKeys() {
+    private func updateKeyRouting() {
         let here = mode == .display && peerAudioHere
         if input.volumeKeysStayHere != here {
             ddLog.notice("Volume keys: \(here ? "control this Mac" : "go to the MacBook", privacy: .public)")
@@ -782,7 +784,11 @@ final class ReceiverService: ObservableObject {
         // Brightness follows the pointer: on the extra display (shown here) it changes this screen,
         // on the MacBook's own screen the keys go to the MacBook.
         if mode != .display { input.pointerOnThisScreen = false }
-        input.brightnessKeysStayHere = mode == .display
+        let brightness = mode == .display
+        if input.brightnessKeysStayHere != brightness {
+            ddLog.notice("Brightness keys: \(brightness ? "follow the pointer" : "go to the MacBook", privacy: .public)")
+            input.brightnessKeysStayHere = brightness
+        }
     }
 
     private func activateInputCapture(_ on: Bool) {
