@@ -6,7 +6,7 @@
 // written there comes back out of the input side, sample-accurately, ~2 IO buffers later.
 //
 // Custom device property 'ddcl' (CFArray of CFNumber): the process IDs that are currently
-// running IO on the device. The app polls it to see whether an app other than itself is
+// running IO on the device, without those that only play into it. The app polls it to see whether an app other than itself is
 // recording, and only then asks the iMac to switch its microphone on.
 //
 // Only DuoDisplay itself may play into the output side: every other client's output is muted
@@ -62,7 +62,8 @@ static UInt32 gIORunning = 0;
 static Float32 gRing[kRingFrames * kChannels];
 static Float64 gRingStamp[kRingFrames];        // sample time each slot was written for
 
-typedef struct { UInt32 clientID; pid_t pid; bool running; bool isApp; } Client;
+// outputs: the client plays into the device (seen in ProcessOutput) – not a recording app.
+typedef struct { UInt32 clientID; pid_t pid; bool running; bool isApp; bool outputs; } Client;
 static Client gClients[kMaxClients];
 static UInt32 gClientCount = 0;
 
@@ -180,7 +181,7 @@ static OSStatus DD_AddDeviceClient(AudioServerPlugInDriverRef inDriver, AudioObj
     bool isApp = bundleID != NULL && CFStringCompare(bundleID, CFSTR(DD_APP_BUNDLE_ID), 0) == kCFCompareEqualTo;
     pthread_mutex_lock(&gMutex);
     if (gClientCount < kMaxClients) {
-        gClients[gClientCount++] = (Client){ inClientInfo->mClientID, inClientInfo->mProcessID, false, isApp };
+        gClients[gClientCount++] = (Client){ inClientInfo->mClientID, inClientInfo->mProcessID, false, isApp, false };
     }
     pthread_mutex_unlock(&gMutex);
     return 0;
@@ -236,12 +237,15 @@ static UInt32 StreamsForScope(AudioObjectPropertyScope scope, AudioObjectID out[
     return n;
 }
 
-/// The client is the DuoDisplay app (see DD_APP_BUNDLE_ID). Unknown clients are not.
-static bool ClientIsApp(UInt32 clientID) {
+/// IO thread, ProcessOutput: notes that the client plays into the device (so 'ddcl' doesn't count
+/// it as recording) and returns whether it is the DuoDisplay app (see DD_APP_BUNDLE_ID). Unknown
+/// clients are not.
+static bool NoteOutputClient(UInt32 clientID) {
     bool isApp = false;
     pthread_mutex_lock(&gMutex);
     for (UInt32 i = 0; i < gClientCount; ++i) {
         if (gClients[i].clientID == clientID) {
+            gClients[i].outputs = true;
             isApp = gClients[i].isApp;
             break;
         }
@@ -254,7 +258,9 @@ static CFArrayRef CopyRunningClientPIDs(void) {
     CFMutableArrayRef array = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
     pthread_mutex_lock(&gMutex);
     for (UInt32 i = 0; i < gClientCount; ++i) {
-        if (!gClients[i].running) continue;
+        // Apps that only play into the device are not recording: they must not switch the iMac
+        // microphone on.
+        if (!gClients[i].running || gClients[i].outputs) continue;
         SInt32 pid = gClients[i].pid;
         CFNumberRef num = CFNumberCreate(NULL, kCFNumberSInt32Type, &pid);
         CFArrayAppendValue(array, num);
@@ -671,7 +677,7 @@ static OSStatus DD_DoIOOperation(AudioServerPlugInDriverRef inDriver, AudioObjec
     if (inOperationID == kAudioServerPlugInIOOperationProcessOutput) {
         // One client's output in the stream's virtual format (the only one we offer: Float32,
         // kChannels), before it is mixed. Only DuoDisplay may put sound into the microphone.
-        if (!ClientIsApp(inClientID)) memset(buffer, 0, (size_t)inIOBufferFrameSize * kBytesPerFrame);
+        if (!NoteOutputClient(inClientID)) memset(buffer, 0, (size_t)inIOBufferFrameSize * kBytesPerFrame);
         return 0;
     }
 

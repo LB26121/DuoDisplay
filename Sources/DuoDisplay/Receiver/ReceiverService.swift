@@ -242,10 +242,16 @@ final class ReceiverService: ObservableObject {
     /// The current session stays until the newcomer has proven it is the paired MacBook (a
     /// reconnecting MacBook does so right away) – a stray or foreign connection never takes over.
     private func accept(_ connection: NWConnection) {
-        guard pendingChannels.count < Self.maxPendingChannels else {
-            ddLog.notice("Connection refused: too many connections waiting to authenticate")
-            connection.cancel()
-            return
+        if pendingChannels.count >= Self.maxPendingChannels {
+            // Make room by dropping the oldest waiting connection (not one showing a pairing code),
+            // never the newcomer: otherwise a few idle connections would keep the real MacBook out,
+            // while it authenticates within milliseconds.
+            guard let oldest = pendingChannels.first(where: { $0 !== pairingChannel }) else {
+                connection.cancel()
+                return
+            }
+            ddLog.notice("Too many connections waiting to authenticate: dropping the oldest")
+            dropPending(oldest)
         }
         let channel = ControlChannel(connection: connection, queue: controlQueue)
         let handshake = ServerHandshake(channel: channel, ownName: name)
