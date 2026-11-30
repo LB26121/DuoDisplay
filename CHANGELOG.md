@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+- **⌃⌥⌘D and ⌃⌥⌘P work even when another app or a system shortcut already uses them**: with the Accessibility permission, DuoDisplay now also reads the keys itself. Before, the shortcut could silently do nothing on one Mac. If it cannot work, the window says so.
+
 ## [1.1] – 2026-11-30
 
 - **Check for Updates** in the window (section *Updates*): finds a newer release on GitHub, downloads it, checks its Developer ID signature and restarts into the new version. Own builds get a link to the download instead.

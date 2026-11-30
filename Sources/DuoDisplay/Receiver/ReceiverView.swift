@@ -25,6 +25,7 @@ struct ReceiverView: View {
 
             Form {
                 modeSection
+                HotKeyNoticeSection()
                 RequirementsSection(
                     links: service.thunderboltLinks,
                     pairedName: service.pairedName,

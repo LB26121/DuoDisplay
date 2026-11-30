@@ -69,6 +69,9 @@ final class AppModel: ObservableObject {
     let sender = SenderSession()
     let receiver = ReceiverService()
     private var hotKey: GlobalHotKey?
+
+    /// Why ⌃⌥⌘D / ⌃⌥⌘P may not work on this Mac (nil = fine).
+    var hotKeyProblem: String? { hotKey?.problem }
     private var observers: [Any] = []
 
     private init() {
@@ -79,12 +82,13 @@ final class AppModel: ObservableObject {
 
     func launch() {
         let hotKey = GlobalHotKey()
-        hotKey.action = { [weak self] in self?.toggle() }
+        hotKey.action = { [weak self] in self?.hotkeyPressed() }
         hotKey.pipAction = { [weak self] in self?.togglePiP() }
         self.hotKey = hotKey
         // Re-publish child changes so the menu bar icon/menu update.
         observers = [sender.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
-                     receiver.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
+                     receiver.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+                     hotKey.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
         activateRole()
     }
 
@@ -106,6 +110,15 @@ final class AppModel: ObservableObject {
         switch role {
         case "sender": sender.toggleMode()
         case "receiver": receiver.requestToggle()
+        default: break
+        }
+    }
+
+    /// ⌃⌥⌘D pressed on this Mac.
+    private func hotkeyPressed() {
+        switch role {
+        case "sender": sender.toggleMode()
+        case "receiver": receiver.hotkeyPressed()
         default: break
         }
     }

@@ -84,7 +84,7 @@ final class InputCapture {
         if type == EventTypes.keyDown, GlobalHotKey.matches(event) || GlobalHotKey.matchesPiP(event) {
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             swallowHotkeyUp = keyCode
-            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0, GlobalHotKey.claim(UInt32(keyCode)) {
                 keyCode == Int64(GlobalHotKey.pipKeyCode) ? onPiPHotkey?() : onHotkey?()
             }
             return nil

@@ -153,15 +153,7 @@ final class ReceiverService: ObservableObject {
         }
         input.onEvent = { [weak self] data in self?.control?.send(.inputEvent, data) }
         input.onHotkey = { [weak self] in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                // Emergency exit while controlling the MacBook: take keyboard and pointer back.
-                if self.edgeActive || self.edgeBox.withLock({ $0 }) {
-                    self.endEdgeSession(fraction: nil, notifyPeer: true)
-                } else {
-                    self.requestToggle()
-                }
-            }
+            DispatchQueue.main.async { self?.hotkeyPressed() }
         }
         input.onPiPHotkey = { [weak self] in
             DispatchQueue.main.async { self?.togglePiP() }
@@ -467,7 +459,17 @@ final class ReceiverService: ObservableObject {
         }
     }
 
-    /// ⌃⌥⌘D on this Mac, or the menu / button.
+    /// ⌃⌥⌘D on this Mac, from the capture tap or the global hotkey.
+    func hotkeyPressed() {
+        // Emergency exit while controlling the MacBook: take keyboard and pointer back.
+        if edgeActive || edgeBox.withLock({ $0 }) {
+            endEdgeSession(fraction: nil, notifyPeer: true)
+        } else {
+            requestToggle()
+        }
+    }
+
+    /// Switches the mode: the menu, the mode picker, or ⌃⌥⌘D outside an edge session.
     func requestToggle() {
         guard let control else { return }
         endEdgeSession(fraction: nil, notifyPeer: true)
