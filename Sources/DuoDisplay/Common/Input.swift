@@ -24,10 +24,16 @@ enum Permissions {
 
 // MARK: - Global hotkeys ⌃⌥⌘D and ⌃⌥⌘P
 
-/// Registers ⌃⌥⌘D (switch modes) and ⌃⌥⌘P (picture-in-picture of the MacBook) system-wide via
-/// Carbon (works in the background, no permission needed). While the receiver captures all input,
-/// the event tap recognises the combos itself (`matches`, `matchesPiP`).
-final class GlobalHotKey {
+/// Registers ⌃⌥⌘D (switch modes) and ⌃⌥⌘P (picture-in-picture of the MacBook) system-wide.
+///
+/// Two independent paths, so one failing does not silently kill the shortcut:
+/// - Carbon `RegisterEventHotKey` (works in the background, no permission needed). It fails when
+///   another app already owns the combo, and loses silently to system shortcuts.
+/// - A listen-only session event tap (needs the Accessibility permission). It sees the keys before
+///   hotkeys are dispatched, so it still works when another app or a system shortcut owns the combo.
+/// Both report through `claim`, which lets one press through only once. While the receiver captures
+/// all input, its own tap recognises the combos (`matches`, `matchesPiP`) and claims them as well.
+final class GlobalHotKey: ObservableObject {
     static let keyCode = UInt32(kVK_ANSI_D)
     static let label = "⌃⌥⌘D"
     static let pipKeyCode = UInt32(kVK_ANSI_P)
@@ -36,36 +42,123 @@ final class GlobalHotKey {
     private static let relevantFlags: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
     private static let requiredFlags: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl]
     private static let signature = OSType(0x4455_4F44)  // 'DUOD'
+    private static let switchID = UInt32(1)
+    private static let pipID = UInt32(2)
 
     /// ⌃⌥⌘D
     var action: (() -> Void)?
     /// ⌃⌥⌘P
     var pipAction: (() -> Void)?
+
+    /// Shortcuts (labels) the Carbon registration was refused for.
+    @Published private(set) var carbonFailures: [String] = []
+    /// The listen-only tap is running (the shortcuts work even if Carbon lost them).
+    @Published private(set) var tapActive = false
+
+    /// The shortcut cannot be relied on: Carbon was refused and the tap is not running.
+    var problem: String? {
+        guard !carbonFailures.isEmpty, !tapActive else { return nil }
+        let keys = carbonFailures.joined(separator: " and ")
+        let verb = carbonFailures.count > 1 ? "are" : "is"
+        return "\(keys) \(verb) already used by another app or a system shortcut. Allow DuoDisplay under Accessibility so it works anyway, or free the shortcut in the other app."
+    }
+
     private var hotKeyRefs: [EventHotKeyRef] = []
     private var handlerRef: EventHandlerRef?
+    private var tapThread: EventTapThread?
+    private var retryTimer: Timer?
 
     init() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
+        let installStatus = InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
             guard let userData else { return noErr }
             let me = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
             var id = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                               nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
-            DispatchQueue.main.async { id.id == 2 ? me.pipAction?() : me.action?() }
+            me.fire(id: id.id, via: "carbon")
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)
-        for (keyCode, id) in [(Self.keyCode, UInt32(1)), (Self.pipKeyCode, UInt32(2))] {
+        if installStatus != noErr {
+            ddLog.error("hotkey: InstallEventHandler failed (\(installStatus))")
+        }
+
+        var failures: [String] = []
+        for (keyCode, id, label) in [(Self.keyCode, Self.switchID, Self.label),
+                                     (Self.pipKeyCode, Self.pipID, Self.pipLabel)] {
             var ref: EventHotKeyRef?
-            RegisterEventHotKey(keyCode, Self.carbonModifiers, EventHotKeyID(signature: Self.signature, id: id),
-                                GetApplicationEventTarget(), 0, &ref)
-            if let ref { hotKeyRefs.append(ref) }
+            let status = RegisterEventHotKey(keyCode, Self.carbonModifiers,
+                                             EventHotKeyID(signature: Self.signature, id: id),
+                                             GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref {
+                hotKeyRefs.append(ref)
+                ddLog.info("hotkey: \(label, privacy: .public) registered")
+            } else {
+                failures.append(label)
+                ddLog.error("hotkey: \(label, privacy: .public) refused (\(status)), \(Int(status) == Int(eventHotKeyExistsErr) ? "already registered by another app" : "unknown reason", privacy: .public)")
+            }
+        }
+        if installStatus != noErr { failures = [Self.label, Self.pipLabel] }
+        carbonFailures = failures
+
+        installTap()
+        if !tapActive {
+            // The Accessibility permission may be granted later: keep trying.
+            retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] timer in
+                guard let self else { timer.invalidate(); return }
+                self.installTap()
+                if self.tapActive { timer.invalidate(); self.retryTimer = nil }
+            }
         }
     }
 
     deinit {
+        retryTimer?.invalidate()
+        tapThread?.uninstall()
         hotKeyRefs.forEach { UnregisterEventHotKey($0) }
         if let handlerRef { RemoveEventHandler(handlerRef) }
+    }
+
+    private func installTap() {
+        guard tapThread == nil, Permissions.accessibilityGranted else { return }
+        let thread = EventTapThread { [weak self] _, _, event in
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                if Self.matches(event) { self?.fire(id: Self.switchID, via: "tap") }
+                else if Self.matchesPiP(event) { self?.fire(id: Self.pipID, via: "tap") }
+            }
+            return Unmanaged.passUnretained(event)
+        }
+        // Session level: after the receiver's HID tap, which swallows the combos while it captures
+        // input (they would otherwise be seen twice), but before hotkeys are dispatched.
+        guard thread.install(location: .cgSessionEventTap, options: .listenOnly,
+                             types: [EventTypes.keyDown], enabled: true) else { return }
+        tapThread = thread
+        tapActive = true
+        ddLog.info("hotkey: listen-only tap active")
+    }
+
+    /// Any thread.
+    private func fire(id: UInt32, via path: String) {
+        let keyCode = id == Self.pipID ? Self.pipKeyCode : Self.keyCode
+        guard Self.claim(keyCode) else { return }
+        ddLog.info("hotkey: \(id == Self.pipID ? Self.pipLabel : Self.label, privacy: .public) via \(path, privacy: .public)")
+        DispatchQueue.main.async { [weak self] in
+            id == Self.pipID ? self?.pipAction?() : self?.action?()
+        }
+    }
+
+    /// Last accepted press per key code (host time in ns).
+    private static let lastFired = OSAllocatedUnfairLock(initialState: [UInt32: UInt64]())
+
+    /// One physical press can arrive on several paths (Carbon, the listen-only tap, the receiver's
+    /// capture tap). Returns true for the first one only (any thread).
+    static func claim(_ keyCode: UInt32) -> Bool {
+        let now = hostTimeNs()
+        return lastFired.withLock { last in
+            if let previous = last[keyCode], now &- previous < 400_000_000 { return false }
+            last[keyCode] = now
+            return true
+        }
     }
 
     /// ⌃⌥⌘D
