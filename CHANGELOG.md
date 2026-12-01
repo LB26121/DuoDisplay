@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.3] – 2026-11-30
+
+Update both Macs, then install the microphone driver again (*Update…* next to *iMac Microphone*).
+
 Security:
 
 - **Allow the iMac to take control** (MacBook, on by default): turned off, the iMac can no longer switch the MacBook to Second Display mode or control it in Normal Use; only the MacBook starts the Second Display mode. The iMac's window says when it is off.
