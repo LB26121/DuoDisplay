@@ -4,10 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+Update both Macs, then install the microphone driver again on the MacBook (*Update…* next to *iMac Microphone*).
+
 Latency:
 
 - **Pointer (Second Display):** the iMac's own pointer now moves the moment the mouse moves and wears the MacBook's pointer image, instead of waiting for the MacBook's position. When the mouse rests, the MacBook's position corrects it (clamping, or the MacBook's own trackpad). `defaults write <bundle id> receiver.layerPointer -bool YES` on the iMac restores the old drawn pointer.
 - **Video (Second Display):** nothing is drawn above the video any more, so macOS can show the stream window directly instead of compositing it.
+
+Fixed:
+
+- **iMac Microphone:** the iMac's microphone only switches on while an app on the MacBook really records from it. Before, an app that merely opened the device without recording (Chrome does this) kept it on, and the iMac's menu bar icon showed a microphone.
+  An app that does record is now recognized reliably: the old check also missed recording apps, because macOS hands every running client to the driver as if it played into the device.
 
 ## [1.3] – 2026-11-30
 
