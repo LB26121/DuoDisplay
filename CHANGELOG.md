@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.4] – 2026-12-01
+
 Update both Macs, then install the microphone driver again on the MacBook (*Update…* next to *iMac Microphone*).
 
 Latency:
