@@ -26,10 +26,11 @@
   <a href="#how-it-works">How it works</a>
 </p>
 
-<!--
-  DEMO: put a short screen recording here, e.g.
-  <p align="center"><img src="docs/demo.gif" width="800" alt="Pressing ⌃⌥⌘D turns the iMac into a second display of the MacBook"></p>
--->
+<p align="center">
+  <img src="docs/demo.svg" width="800" alt="Animation: pressing Control-Option-Command-D turns the iMac into a second display of the MacBook">
+</p>
+
+<!-- REAL DEMO: docs/demo.gif (phone recording of both Macs) goes here later -->
 
 ## Why
 
