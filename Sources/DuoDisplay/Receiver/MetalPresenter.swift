@@ -153,6 +153,14 @@ final class MetalPresenter {
             CATransaction.setDisableActions(true)
             layer.contentsScale = scale
             layer.drawableSize = sizePixels
+            // Without the pointer layer the video layer has nothing above it (even a hidden sublayer
+            // can keep macOS from showing it directly instead of compositing it). Changed here like
+            // the layer's other properties: never while render() waits for a drawable.
+            if localCursor {
+                if cursorLayer.superlayer == nil { layer.addSublayer(cursorLayer) }
+            } else {
+                cursorLayer.removeFromSuperlayer()
+            }
             CATransaction.commit()
             self.contentPoints = contentPoints
             self.topInsetPixels = topInsetPoints * scale

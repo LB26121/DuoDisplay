@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+Latency:
+
+- **Pointer (Second Display):** the iMac's own pointer now moves the moment the mouse moves and wears the MacBook's pointer image, instead of waiting for the MacBook's position. When the mouse rests, the MacBook's position corrects it (clamping, or the MacBook's own trackpad). `defaults write <bundle id> receiver.layerPointer -bool YES` on the iMac restores the old drawn pointer.
+- **Video (Second Display):** nothing is drawn above the video any more, so macOS can show the stream window directly instead of compositing it.
+
 ## [1.3] – 2026-11-30
 
 Update both Macs, then install the microphone driver again (*Update…* next to *iMac Microphone*).

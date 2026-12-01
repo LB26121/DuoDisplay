@@ -15,6 +15,9 @@ final class InputCapture {
     var onHotkey: (() -> Void)?
     /// Called on the tap thread when ⌃⌥⌘P is pressed (picture-in-picture on / off).
     var onPiPHotkey: (() -> Void)?
+    /// Called on the tap thread for every pointer move or drag with this Mac's pointer position and
+    /// the event's delta; returns the delta to forward.
+    var pointerMotion: ((CGPoint, CGVector) -> CGVector)?
 
     private var tapThread: EventTapThread?
     /// Key code of a hotkey whose key-up is still to be swallowed.
@@ -145,6 +148,18 @@ final class InputCapture {
             recentMotion.withLock { list in
                 if list.count >= 256 { list.removeFirst(128) }
                 list.append(m)
+            }
+        }
+        if type == EventTypes.mouseMoved || type == EventTypes.leftDragged
+            || type == EventTypes.rightDragged || type == EventTypes.otherDragged {
+            if let pointerMotion {
+                let raw = CGVector(dx: event.getDoubleValueField(.mouseEventDeltaX),
+                                   dy: event.getDoubleValueField(.mouseEventDeltaY))
+                let move = pointerMotion(event.location, raw)
+                if move != raw {   // whole points: the event keeps no fraction
+                    event.setIntegerValueField(.mouseEventDeltaX, value: Int64(move.dx.rounded()))
+                    event.setIntegerValueField(.mouseEventDeltaY, value: Int64(move.dy.rounded()))
+                }
             }
         }
         if let data = event.data {

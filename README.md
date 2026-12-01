@@ -131,7 +131,7 @@ The app shows what is missing and offers a button to grant it.
   - **Codec:** *ProRes* (default) is fastest but needs ~250–600 Mbit/s, i.e. Thunderbolt with Jumbo MTU. Otherwise DuoDisplay falls back to *HEVC*: far less data, ~4 ms slower.
   - **Frame rate:** *Match iMac* (60 Hz) by default. 120 Hz saves a few ms but doubles the MacBook's work.
   - **Resolution** steps down automatically (2× → 1.5× → 1×) if the encoder can't keep up.
-  - **Draw pointer locally** (default): the iMac draws the pointer itself, so it moves with network latency (<1 ms) instead of video latency.
+  - **Draw pointer locally** (default): in Second Display mode the iMac's own pointer moves right away and wears the MacBook's pointer image; the MacBook's position corrects it when the mouse rests. Nothing is drawn above the video, so macOS can show it without compositing. In picture-in-picture the iMac draws the pointer into the window (network latency, <1 ms).
 - **Video calls on the MacBook:** choose *iMac Camera (DuoDisplay)* and *iMac Microphone (DuoDisplay)*. The camera works in both modes while the Macs are paired. While camera or microphone run for the MacBook, the iMac's menu bar icon shows a camera or microphone.
 
 ## Latency
@@ -163,7 +163,7 @@ log show --last 10m --info --style compact --predicate 'subsystem == "local.duod
 iMac (Second Display)                           MacBook
 event tap captures all input ─────────────────► CGEventPost
 full-screen window ◄── UDP video (ProRes/HEVC) ─ CGVirtualDisplay → ScreenCaptureKit → VideoToolbox
-  + locally drawn pointer ◄── position/shape ── event tap + NSCursor
+  + iMac pointer, MacBook's image ◄── position/shape ── event tap + NSCursor
 speakers ◄── UDP audio (PCM) ────────────────── Core Audio tap (MacBook muted)
 camera → HEVC ── UDP ─────────────────────────► camera extension → "iMac Camera"
 microphone ───── UDP audio ───────────────────► loopback driver → "iMac Microphone"
