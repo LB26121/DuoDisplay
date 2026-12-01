@@ -3,11 +3,22 @@ import QuartzCore
 
 /// Borderless, opaque window covering the whole screen (above menu bar and Dock, on every Space).
 /// Shows/hides instantly – no full-screen animation, no Space switch. Its only content is the
-/// Metal layer (video) with the pointer as a small sublayer on top.
+/// Metal layer (video); the pointer is either this Mac's own pointer wearing the MacBook's image
+/// (`setCursor`, nothing drawn above the video) or a small sublayer on top.
 final class StreamWindowController {
     private final class KeyableWindow: NSWindow {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { true }
+    }
+
+    /// Shows `cursor` wherever the pointer is over the window.
+    private final class CursorView: NSView {
+        var cursor: NSCursor? {
+            didSet { window?.invalidateCursorRects(for: self) }
+        }
+        override func resetCursorRects() {
+            if let cursor { addCursorRect(bounds, cursor: cursor) }
+        }
     }
 
     let window: NSWindow
@@ -29,7 +40,7 @@ final class StreamWindowController {
 
         // Layer-hosting (nothing else is composited on top); the video layer is attached in show(),
         // it may be in the picture-in-picture window until then.
-        let view = NSView()
+        let view = CursorView()
         view.wantsLayer = true
         window.contentView = view
     }
@@ -62,6 +73,13 @@ final class StreamWindowController {
         presenter.clear()
         // Free the video layer for the picture-in-picture window.
         if window.contentView?.layer === presenter.layer { window.contentView?.layer = CALayer() }
+    }
+
+    /// Main thread. The pointer this Mac shows over the stream (nil = the system's own).
+    func setCursor(_ cursor: NSCursor?) {
+        guard let view = window.contentView as? CursorView else { return }
+        view.cursor = cursor
+        if let cursor, window.isVisible { cursor.set() }
     }
 
     /// Main thread.

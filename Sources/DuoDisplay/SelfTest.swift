@@ -150,6 +150,31 @@ enum SelfTest {
             check("CGEvent type 14 recognized after serialization", r.type.rawValue == VolumeKey.systemDefined && isVolume(r))
         } else { check("serialization", false) }
 
+        // This Mac's pointer standing in for the MacBook's: streamed-display points → this screen.
+        let iMac = CGRect(x: 0, y: 0, width: 2240, height: 1260)
+        let p1 = HardwarePointer.mapForTest(x: 100, y: 200, screen: iMac, contentPoints: iMac.size, topInset: 0)
+        check("pointer 1:1 on the iMac", p1 == CGPoint(x: 100, y: 200))
+        let p2 = HardwarePointer.mapForTest(x: 5000, y: -10, screen: iMac, contentPoints: iMac.size, topInset: 0)
+        check("pointer clamped to the screen", p2 == CGPoint(x: 2239, y: 0))
+        let notched = CGRect(x: -1512, y: 0, width: 1512, height: 982)
+        let p3 = HardwarePointer.mapForTest(x: 0, y: 0, screen: notched, contentPoints: CGSize(width: 1512, height: 950), topInset: 32)
+        check("pointer below the notch on a second screen", p3 == CGPoint(x: -1512, y: 32))
+        // Forwarded: how far this Mac's pointer really moved (accelerated), whole points, no drift.
+        let hp = HardwarePointer()
+        hp.primeForTest(screen: iMac, at: CGPoint(x: 1000, y: 600))
+        var at = CGPoint(x: 1000, y: 600), sent = CGVector.zero
+        for _ in 0..<100 {
+            at.x += 2.37; at.y -= 0.61
+            let m = hp.forwardedMove(at: at, raw: CGVector(dx: 1, dy: 0))
+            check("forwarded moves are whole points", m.dx == m.dx.rounded() && m.dy == m.dy.rounded())
+            sent.dx += m.dx; sent.dy += m.dy
+        }
+        check(String(format: "forwarded sum (%.0f, %.0f) matches the pointer's path (237, -61)", sent.dx, sent.dy),
+              abs(sent.dx - 237) < 1 && abs(sent.dy + 61) < 1)
+        hp.primeForTest(screen: iMac, at: CGPoint(x: 2239, y: 600))
+        let push = hp.forwardedMove(at: CGPoint(x: 2239, y: 600), raw: CGVector(dx: 5, dy: 0))
+        check("at the screen edge the raw push goes on", push.dx == 5)
+
         print(ok ? "RESULT: OK" : "RESULT: FAILED")
         return ok
     }

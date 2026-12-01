@@ -75,6 +75,7 @@ final class ReceiverService: ObservableObject {
     /// After a declined pairing, new attempts are refused for a moment (no prompt spam).
     private var pairingBlockedUntil = Date.distantPast
     private var pairingObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
     /// Camera + microphone for the MacBook (only while an app there uses them).
     let media = MediaProvider()
     /// MacBook sound in display mode.
@@ -92,6 +93,9 @@ final class ReceiverService: ObservableObject {
         return window
     }()
     private let input = InputCapture()
+    private let hardwarePointer = HardwarePointer()
+    /// Display mode shows this Mac's own pointer for the MacBook's (main thread).
+    private var usesHardwarePointer = false
     private let edgeWatcher = EdgeWatcher()
     /// Set on the edge watcher's tap thread the moment the pointer crosses, cleared on main.
     private let edgeBox = OSAllocatedUnfairLock(initialState: false)
@@ -155,6 +159,18 @@ final class ReceiverService: ObservableObject {
             }
         }
         input.onEvent = { [weak self] data in self?.control?.send(.inputEvent, data) }
+        input.pointerMotion = { [weak self] location, raw in
+            self?.hardwarePointer.forwardedMove(at: location, raw: raw) ?? raw
+        }
+        hardwarePointer.onCursor = { [weak self] cursor in self?.streamWindow.setCursor(cursor) }
+        if activeObserver == nil {
+            // The pointer image set while another app was in front did not take: set it again.
+            activeObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                                    object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.usesHardwarePointer else { return }
+                self.hardwarePointer.refresh()
+            }
+        }
         input.onHotkey = { [weak self] in
             DispatchQueue.main.async { self?.hotkeyPressed() }
         }
@@ -288,7 +304,10 @@ final class ReceiverService: ObservableObject {
                 ($0.readLE(0, as: UInt32.self), $0.readLE(4, as: UInt32.self), $0[8] != 0)
             }
             self.input.pointerOnThisScreen = visible
-            self.renderer.presenter.updateCursor(x: CGFloat(Float(bitPattern: x)), y: CGFloat(Float(bitPattern: y)), visible: visible)
+            let px = CGFloat(Float(bitPattern: x)), py = CGFloat(Float(bitPattern: y))
+            // Only one of them is active: this Mac's own pointer (display mode) or the pointer layer.
+            self.hardwarePointer.report(x: px, y: py, visible: visible)
+            self.renderer.presenter.updateCursor(x: px, y: py, visible: visible)
         }
         channel.onClose = { [weak self, weak channel] _ in
             DispatchQueue.main.async {
@@ -477,6 +496,7 @@ final class ReceiverService: ObservableObject {
             guard CursorImageDecoder.isValid(size: size, hotspot: hotspot),
                   let image = CursorImageDecoder.decode(png) else { return }
             renderer.presenter.setCursorImage(image, sizePoints: size, hotspot: hotspot)
+            hardwarePointer.setImage(image, sizePoints: size, hotspot: hotspot)
         case .stats:
             // The MacBook's side of the stream (resolution, Hz, encoder, capture delay).
             guard mode == .display, let text = message.text else { return }
@@ -569,8 +589,20 @@ final class ReceiverService: ObservableObject {
 
         // Also when already showing: the sender restarts the stream after a settings change
         // (e.g. "Mauszeiger lokal zeichnen"), so the presenter must pick up the new pointer mode.
+        // Only with input capture: without it the mouse here is not forwarded, and this Mac's pointer
+        // would wear the MacBook's image where the MacBook's pointer is not.
+        let hardware = localCursor && HardwarePointer.enabled && input.isInstalled
+        usesHardwarePointer = hardware
         streamWindow.show(on: screen, contentPoints: CGSize(width: pointW, height: pointH),
-                          topInset: topInset, localCursor: localCursor)
+                          topInset: topInset, localCursor: localCursor && !hardware)
+        if hardware {
+            let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+            hardwarePointer.begin(screen: CGDisplayBounds(displayID ?? CGMainDisplayID()),
+                                  contentPoints: CGSize(width: pointW, height: pointH), topInset: topInset)
+        } else {
+            hardwarePointer.end()
+            streamWindow.setCursor(nil)
+        }
         // Without the local pointer the MacBook reports no positions: the last one would stick.
         if !localCursor { input.pointerOnThisScreen = false }
         if mode != .display {
@@ -584,6 +616,9 @@ final class ReceiverService: ObservableObject {
                 reason: "DuoDisplay is showing a display")
             mode = .display
             updateEdgeWatcher()
+        } else {
+            // Restarted with another pointer mode: free or freeze this Mac's pointer to match.
+            updateLocalPointer(capturing: input.isInstalled)
         }
         updateKeyRouting()
     }
@@ -591,6 +626,9 @@ final class ReceiverService: ObservableObject {
     private func enterLocal() {
         guard mode == .display else { return }
         ddLog.notice("Normal Use")
+        usesHardwarePointer = false
+        hardwarePointer.end()
+        streamWindow.setCursor(nil)
         activateInputCapture(false)
         systemAudio.stop()
         pipeline.deactivate()
@@ -794,9 +832,10 @@ final class ReceiverService: ObservableObject {
     /// Main thread, after an edge session ended.
     private func finishEdgeSession() {
         if mode == .display {
-            // Switched to display mode meanwhile: capture stays on, the pointer frozen.
+            // Switched to display mode meanwhile: capture stays on, the pointer frozen (or free when
+            // this Mac's pointer stands in for the MacBook's).
             input.setActive(true)
-            CGAssociateMouseAndMouseCursorPosition(0)
+            CGAssociateMouseAndMouseCursorPosition(usesHardwarePointer ? 1 : 0)
         } else {
             // Again here, so it wins over a just-queued freeze from beginEdgeSession.
             CGAssociateMouseAndMouseCursorPosition(1)
@@ -829,19 +868,24 @@ final class ReceiverService: ObservableObject {
         if on {
             guard input.isInstalled else { return }
             input.setActive(true)
-            // Freeze and hide this Mac's own pointer; only the forwarded deltas matter.
-            if !cursorHidden {
-                CGAssociateMouseAndMouseCursorPosition(0)
-                NSCursor.hide()
-                cursorHidden = true
-            }
         } else {
             input.setActive(false)
-            if cursorHidden {
-                CGAssociateMouseAndMouseCursorPosition(1)
-                NSCursor.unhide()
-                cursorHidden = false
-            }
+        }
+        updateLocalPointer(capturing: on)
+    }
+
+    /// While input is forwarded, this Mac's own pointer is frozen and hidden (only the forwarded
+    /// deltas matter) – unless it stands in for the MacBook's pointer: then it moves freely.
+    private func updateLocalPointer(capturing: Bool) {
+        let hide = capturing && !usesHardwarePointer
+        if hide && !cursorHidden {
+            CGAssociateMouseAndMouseCursorPosition(0)
+            NSCursor.hide()
+            cursorHidden = true
+        } else if !hide && cursorHidden {
+            CGAssociateMouseAndMouseCursorPosition(1)
+            NSCursor.unhide()
+            cursorHidden = false
         }
     }
 
