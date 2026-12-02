@@ -4,8 +4,8 @@ import CoreAudio
 import AVFoundation
 import AppKit
 
-/// Records the default input device (the iMac microphone) with a low-latency AUHAL input unit.
-/// Mono, at the device's own sample rate (the MacBook side converts).
+/// Records the default input device (the iMac microphone), mono, with echo cancellation where possible.
+/// The MacBook side converts the sample rate.
 final class MicCapture {
     /// Interleaved Float32 (mono), called on the audio IO thread.
     var onAudio: ((UnsafePointer<Float>, Int, Int, Double) -> Void)?
@@ -27,11 +27,31 @@ final class MicCapture {
 
     var isRunning: Bool { unit != nil }
 
+    /// True while the running capture removes echo (voice processing); false for the plain fallback.
+    private(set) var removesEcho = false
+
+    /// Starts with Apple's voice processing (echo cancellation as in FaceTime); falls back to the plain microphone.
     func start() throws {
         stop()
+        guard CA.defaultInputDevice != nil else { throw DDError("No microphone found") }
+        do {
+            unit = try makeUnit(voiceProcessing: true)
+            removesEcho = true
+        } catch {
+            ddLog.error("mic: voice processing unavailable (\(error.localizedDescription, privacy: .public)), recording without echo cancellation")
+            unit = try makeUnit(voiceProcessing: false)
+            removesEcho = false
+        }
+    }
+
+    /// Voice processing hears everything this Mac plays (the MacBook's sound included, from another output
+    /// unit or app) and takes it out of the microphone signal. Without it the call app on the MacBook must
+    /// cancel the echo itself, which fails: the sound crosses the network twice and two clocks, so its delay keeps shifting.
+    private func makeUnit(voiceProcessing: Bool) throws -> AudioUnit {
         guard let device = CA.defaultInputDevice else { throw DDError("No microphone found") }
 
-        var desc = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
+        var desc = AudioComponentDescription(componentType: kAudioUnitType_Output,
+                                             componentSubType: voiceProcessing ? kAudioUnitSubType_VoiceProcessingIO : kAudioUnitSubType_HALOutput,
                                              componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
         guard let component = AudioComponentFindNext(nil, &desc) else { throw DDError("No audio input available") }
         var created: AudioUnit?
@@ -41,26 +61,41 @@ final class MicCapture {
         do {
             var on: UInt32 = 1, off: UInt32 = 0
             let u32 = UInt32(MemoryLayout<UInt32>.size)
+            let formatSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
             try CA.check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Input, 1, &on, u32), "enable input")
             try CA.check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_EnableIO, kAudioUnitScope_Output, 0, &off, u32), "disable output")
-            var deviceID = device
-            try CA.check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-                                              &deviceID, UInt32(MemoryLayout<AudioObjectID>.size)), "select microphone")
 
-            // AUHAL cannot resample on the input side: use the device's rate.
-            var deviceFormat = AudioStreamBasicDescription()
-            var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-            try CA.check(AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 1, &deviceFormat, &size), "read microphone format")
-            sampleRate = deviceFormat.mSampleRate > 0 ? deviceFormat.mSampleRate : 48_000
-            var format = AudioStreamBasicDescription(
-                mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
-                mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-                mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
-                mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
-            try CA.check(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1,
-                                              &format, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)), "set microphone format")
+            if voiceProcessing {
+                // Uses the default input device. Mono 48 kHz out (it converts); level as the room gives it,
+                // the call app runs its own gain control.
+                sampleRate = 48_000
+                // Not worth losing echo cancellation over: with gain control left on, the level just varies more.
+                let agc = AudioUnitSetProperty(unit, kAUVoiceIOProperty_VoiceProcessingEnableAGC, kAudioUnitScope_Global, 0, &off, u32)
+                if agc != noErr { ddLog.error("mic: could not turn off gain control (\(CA.fourCC(agc), privacy: .public))") }
+                // Don't turn down the MacBook's sound (or anything else) while the microphone runs.
+                var ducking = AUVoiceIOOtherAudioDuckingConfiguration(mEnableAdvancedDucking: false, mDuckingLevel: .min)
+                let duck = AudioUnitSetProperty(unit, kAUVoiceIOProperty_OtherAudioDuckingConfiguration, kAudioUnitScope_Global, 0,
+                                                &ducking, UInt32(MemoryLayout<AUVoiceIOOtherAudioDuckingConfiguration>.size))
+                if duck != noErr { ddLog.error("mic: could not lower ducking (\(CA.fourCC(duck), privacy: .public))") }
+                // The unused output side still needs a format, or initializing fails (-10875).
+                var outFormat = Self.floatFormat(sampleRate, channels: 2)
+                try CA.check(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &outFormat, formatSize),
+                             "set output format")
+            } else {
+                var deviceID = device
+                try CA.check(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                                  &deviceID, UInt32(MemoryLayout<AudioObjectID>.size)), "select microphone")
+                // AUHAL cannot resample on the input side: use the device's rate.
+                var deviceFormat = AudioStreamBasicDescription()
+                var size = formatSize
+                try CA.check(AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 1, &deviceFormat, &size), "read microphone format")
+                sampleRate = deviceFormat.mSampleRate > 0 ? deviceFormat.mSampleRate : 48_000
+            }
+            var format = Self.floatFormat(sampleRate, channels: 1)
+            try CA.check(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 1, &format, formatSize),
+                         "set microphone format")
 
-            var frames: UInt32 = 256
+            var frames: UInt32 = 256   // voice processing works in 10 ms blocks and keeps its own size
             AudioUnitSetProperty(unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0, &frames, u32)
 
             var callback = AURenderCallbackStruct(inputProc: MicCapture.inputCallback,
@@ -70,13 +105,23 @@ final class MicCapture {
             try CA.check(AudioUnitInitialize(unit), "initialize microphone")
             try CA.check(AudioOutputUnitStart(unit), "start microphone")
         } catch {
+            AudioUnitUninitialize(unit)
             AudioComponentInstanceDispose(unit)
             throw error
         }
-        self.unit = unit
+        return unit
+    }
+
+    private static func floatFormat(_ rate: Double, channels: UInt32) -> AudioStreamBasicDescription {
+        AudioStreamBasicDescription(
+            mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4 * channels, mFramesPerPacket: 1, mBytesPerFrame: 4 * channels,
+            mChannelsPerFrame: channels, mBitsPerChannel: 32, mReserved: 0)
     }
 
     func stop() {
+        removesEcho = false
         guard let unit else { return }
         self.unit = nil
         AudioOutputUnitStop(unit)

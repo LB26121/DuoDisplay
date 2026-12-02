@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.5] – 2026-12-02
+
+Update the iMac.
+
+Fixed:
+
+- **iMac Microphone: no more echo in calls.** People in a call on the MacBook heard themselves when the MacBook's sound played on the iMac. The call app can't cancel that echo, because the sound crosses the network twice and two clocks, so its delay keeps shifting. The iMac now removes it itself with Apple's voice processing (as in FaceTime), before the microphone signal leaves the iMac. It doesn't turn down the MacBook's sound and adds about 10 ms of delay. If voice processing can't start, the microphone runs as before, without it.
+
 ## [1.4] – 2026-12-01
 
 Update both Macs, then install the microphone driver again on the MacBook (*Update…* next to *iMac Microphone*).
