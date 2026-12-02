@@ -4,7 +4,8 @@ import CoreVideo
 import CryptoKit
 import os
 
-/// `--mediatest`: audio and camera transport on this Mac, without real devices or permissions.
+/// `--mediatest`: audio and camera transport on this Mac, without asking for permissions. Real devices only
+/// where this process may already use them (the microphone, for 1 s).
 enum MediaSelfTest {
     static func run() -> Bool {
         print("DuoDisplay media self-test\n")
@@ -16,6 +17,7 @@ enum MediaSelfTest {
         ok = camera(width: 1920, height: 1080) && ok
         ok = camera(width: 1280, height: 720) && ok
         ok = player() && ok
+        ok = microphone() && ok
         ok = environment() && ok
         print(ok ? "\nRESULT: OK" : "\nRESULT: FAILED")
         return ok
@@ -283,6 +285,27 @@ enum MediaSelfTest {
         var ok = check("output started, no errors", e.isEmpty && !levels.isEmpty)
         // Sleep() jitter makes this loose; a stuck output would grow towards 1 s.
         ok = check("output drains the buffer (stays below 120 ms)", maxMs < 120) && ok
+        return ok
+    }
+
+    /// Real microphone for 1 s, only if this Mac already allows it (never asks): must run with echo cancellation.
+    private static func microphone() -> Bool {
+        print("▶︎ Microphone with echo cancellation (1 s)")
+        guard MediaPermissions.status(.audio) == .authorized, CA.defaultInputDevice != nil else {
+            print("  ℹ︎ skipped: no microphone or no microphone permission for this process")
+            return true
+        }
+        let mic = MicCapture()
+        let got = OSAllocatedUnfairLock(initialState: (frames: 0, channels: 0, rate: 0.0))
+        mic.onAudio = { _, frames, channels, rate in got.withLock { $0 = ($0.frames + frames, channels, rate) } }
+        do { try mic.start() } catch { print("  \(error.localizedDescription)"); return check("microphone starts", false) }
+        Thread.sleep(forTimeInterval: 1)
+        let echo = mic.removesEcho
+        mic.stop()
+        let g = got.withLock { $0 }
+        print(String(format: "  %d frames, %.0f Hz, %d channel(s)", g.frames, g.rate, g.channels))
+        var ok = check("voice processing (echo cancellation) runs", echo)
+        ok = check("mono audio arrives (> 0.5 s)", g.channels == 1 && g.rate > 0 && Double(g.frames) > g.rate / 2) && ok
         return ok
     }
 

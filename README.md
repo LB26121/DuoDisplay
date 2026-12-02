@@ -194,7 +194,7 @@ Only the paired Mac can connect, so other devices on the network can neither tak
 - **Password fields:** macOS *Secure Input* blocks injected keystrokes.
 - `CGVirtualDisplay` is a **private Apple API** and may break with macOS updates.
 - **Sound** uses the output device active when switching modes. After plugging in headphones, press ⌃⌥⌘D twice.
-- **iMac Microphone** is mono 48 kHz; echo cancellation is up to the call app.
+- **iMac Microphone** is mono 48 kHz. The iMac removes the echo of its speakers itself (Apple voice processing), so people in a call don't hear themselves.
 
 ## Build from source
 
