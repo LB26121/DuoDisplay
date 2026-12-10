@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [Sem
 
 ## [Unreleased]
 
+## [1.6] – 2026-12-10
+
+Update the iMac.
+
+Fixed:
+
+- **Caps Lock no longer quits DuoDisplay.** Pressing Caps Lock while the iMac showed the MacBook (and sent its keyboard there) crashed the app. To recognize the volume and brightness keys, DuoDisplay turned every system-defined key event into an `NSEvent` on its event tap thread. For Caps Lock that conversion runs macOS's Caps Lock handling (the press-and-hold delay, switching to ABC), which may only run on the main thread, so macOS stopped the app. DuoDisplay now reads those keys straight from the event, without `NSEvent`.
+
 ## [1.5] – 2026-12-02
 
 Update the iMac.

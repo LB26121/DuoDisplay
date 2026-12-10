@@ -203,10 +203,10 @@ enum BrightnessKey {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             return keyCodes.contains(code) ? Press(key: Int(code), down: type == EventTypes.keyDown) : nil
         case VolumeKey.systemDefined:
-            guard let ns = NSEvent(cgEvent: event), ns.type == .systemDefined, ns.subtype.rawValue == 8 else { return nil }
-            let key = (ns.data1 >> 16) & 0xFFFF
+            guard let data1 = AuxKey.data1(event) else { return nil }
+            let key = (data1 >> 16) & 0xFFFF
             guard auxKeys.contains(key) else { return nil }
-            return Press(key: 1000 + key, down: (ns.data1 >> 8) & 0xFF != 0xB)   // 0xA down, 0xB up
+            return Press(key: 1000 + key, down: (data1 >> 8) & 0xFF != 0xB)   // 0xA down, 0xB up
         default:
             return nil
         }
@@ -219,10 +219,21 @@ private enum AuxKey {
         case EventTypes.keyDown, EventTypes.keyUp:
             return keyCodes.contains(event.getIntegerValueField(.keyboardEventKeycode))
         case VolumeKey.systemDefined:
-            guard let ns = NSEvent(cgEvent: event), ns.type == .systemDefined, ns.subtype.rawValue == 8 else { return false }
-            return auxKeys.contains((ns.data1 >> 16) & 0xFFFF)
+            guard let data1 = data1(event) else { return false }
+            return auxKeys.contains((data1 >> 16) & 0xFFFF)
         default:
             return false
         }
     }
+
+    /// data1 of a system-defined event of subtype 8 (aux control button), read straight from the
+    /// CGEvent. Not through NSEvent(cgEvent:): that runs HIToolbox's Caps Lock handling, which must
+    /// run on the main thread and traps on the event tap's thread (crash on pressing Caps Lock).
+    static func data1(_ event: CGEvent) -> Int? {
+        guard event.getIntegerValueField(subtypeField) == 8 else { return nil }
+        return Int(event.getIntegerValueField(data1Field))
+    }
+    /// The event record's subtype and data1 (undocumented CGEventField numbers, as NSEvent reads them).
+    private static let subtypeField = CGEventField(rawValue: 99)!
+    private static let data1Field = CGEventField(rawValue: 149)!
 }
