@@ -129,6 +129,9 @@ enum SelfTest {
         func isVolume(_ e: CGEvent?) -> Bool { e.map { VolumeKey.matches(type: $0.type.rawValue, event: $0) } ?? false }
         check("up / down / mute (pressed and released)",
               isVolume(auxKey(0)) && isVolume(auxKey(1)) && isVolume(auxKey(7)) && isVolume(auxKey(0, down: false)))
+        let otherSubtype = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, subtype: 7, data1: 7 << 16 | 0xA << 8, data2: -1)?.cgEvent
+        check("other system-defined subtypes are forwarded", otherSubtype != nil && !isVolume(otherSubtype))
         check("play, brightness, keyboard light are forwarded",
               !isVolume(auxKey(16)) && !isVolume(auxKey(2)) && !isVolume(auxKey(3)) && !isVolume(auxKey(21)))
         check("key codes up / down / mute", [0x48, 0x49, 0x4A].allSatisfy {
